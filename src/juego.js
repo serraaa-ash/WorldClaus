@@ -576,7 +576,7 @@ canvas.addEventListener('pointermove',e=>{if(!look.drag)return;const dx=(e.clien
 const endDrag=()=>{look.drag=false;look.idle=0;};canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(game.cam===2)aer.dist=clamp(aer.dist*Math.exp(e.deltaY*0.0012),15,900);else look.zoom=clamp(look.zoom+e.deltaY*0.006,-4,25);},{passive:false});
 canvas.addEventListener('dblclick',()=>{look.yaw=0;look.pitch=0;look.zoom=0;Object.assign(aer,AER0);});
-const camRig={yaw:0,yv:0,f:1};const _Y=new THREE.Vector3(0,1,0);
+const camRig={yaw:0,yv:0,f:1};const camRay=new THREE.Raycaster();camRay.firstHitOnly=true;const _cr0=new THREE.Vector3(),_crd=new THREE.Vector3();const _Y=new THREE.Vector3(0,1,0);
 // a quién sigue la cámara: al trineo o a Papá Noel cuando va a pie (o se está bajando)
 const _fo={x:0,y:0,z:0,h:0,gy:0},_fv=new THREE.Vector3(),_fd=new THREE.Vector3();
 function foco(){if((game.aPie||game.secuencia&&!game.secuencia.frenar)&&PNPIE){PNPIE.grupo.updateWorldMatrix(true,false);PNPIE.grupo.getWorldPosition(_fv);
@@ -599,6 +599,9 @@ function updateCamera(dt,fs){const P=foco(),aPie=game.aPie||(game.secuencia&&!ga
   if(!camInit){camPos.set(px,py,pz);camLook.set(lx,ly,lz);camInit=true;}
   camPos.x=lerp(camPos.x,px,k);camPos.y=lerp(camPos.y,py,k);camPos.z=lerp(camPos.z,pz,k);const kl=game.started&&game.cam===0?Math.min(1,dt*14):Math.min(1,k*1.6);camLook.x=lerp(camLook.x,lx,kl);camLook.y=lerp(camLook.y,ly,kl);camLook.z=lerp(camLook.z,lz,kl);
   if(game.started&&camPos.y<P.gy+0.6)camPos.y=P.gy+0.6;
+  // si entre el foco y la cámara hay un edificio, la cámara se acerca para no quedarse dentro
+  if(game.started&&calibrated&&tiles&&game.cam!==1){_cr0.set(P.x,P.y+1.5,P.z);_crd.copy(camPos).sub(_cr0);const L=_crd.length();if(L>1.5){_crd.divideScalar(L);camRay.set(_cr0,_crd);camRay.far=L;
+    const h=camRay.intersectObject(tiles.group,true);if(h.length&&h[0].distance>1.2&&h[0].distance<L){camPos.copy(_cr0).addScaledVector(_crd,h[0].distance-0.6);}}}
   {const qf=QUAL[qi].far,wf=game.started?Math.max(qf,(game.cam===2?aer.dist:P.y-P.gy)*8+1500):qf;if(camera.far!==wf){camera.far=wf;camera.updateProjectionMatrix();scene.fog.far=wf*0.95;scene.fog.near=wf*(wf>qf?0.75:0.55);}}
   TRINEO.verPapaNoel(game.santaSentado&&!(game.cam===1&&game.started&&!game.aPie&&!game.secuencia));if(PNPIE)PNPIE.grupo.children[0].visible=!(game.cam===1&&aPie);{const nr=game.cam===1&&game.started?0.05:0.3;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix();}}   // desde los ojos de Papá Noel no se le ve a él
   camera.position.copy(camPos);camera.up.copy(_Y);camera.lookAt(camLook);
@@ -840,7 +843,7 @@ function lanzarRegalo(){if(!game.started||game.pausa||game.secuencia||LUZ.activa
   VOLANDO.push({g,v,ob,quieto:false,vida:12,giro:new THREE.Vector3((Math.random()-0.5)*8,(Math.random()-0.5)*8,(Math.random()-0.5)*8),bote:0,sueloT:0,suelo:null});sonar('lanzar');}
 function updateRegalos(dt){regaloT-=dt;for(let i=VOLANDO.length-1;i>=0;i--){const r=VOLANDO[i],g=r.g;
   if(!r.quieto){r.v.y-=GRAV*dt;r.v.multiplyScalar(1-0.08*dt);g.position.addScaledVector(r.v,dt);g.rotation.x+=r.giro.x*dt;g.rotation.y+=r.giro.y*dt;g.rotation.z+=r.giro.z*dt;
-    chispas(g.position,2,0xffd36b,0.5);
+    if((r.n=(r.n||0)+1)%2===0)chispas(g.position,1,0xffd36b,0.35);
     r.sueloT-=dt;if(r.sueloT<=0){r.sueloT=0.06;const y=calibrated?groundAt(g.position.x,g.position.z,g.position.y+3,400):null;r.suelo=y!==null?y:(game.aPie?PIE.gy:player.gy);}
     const fondo=r.suelo+0.22;
     if(g.position.y<=fondo&&r.v.y<0){g.position.y=fondo;
