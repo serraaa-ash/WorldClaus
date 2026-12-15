@@ -88,8 +88,8 @@ export function crearTunel() {
       nucleo.material.rotation += dt * 0.3;
       // cámara detrás del trineo, temblando un poco por la velocidad
       const tb = 0.08 * vel;
-      camara.position.set(Math.sin(t * 1.3) * 1.0 + (Math.random() - 0.5) * tb, 2.9 + Math.sin(t * 1.7) * 0.4 + (Math.random() - 0.5) * tb, -8.5);
-      camara.lookAt(0, 1.5, 7); camara.rotation.z += Math.sin(t * 0.9) * 0.06;
+      camara.position.set(Math.sin(t * 1.3) * 1.0 + (Math.random() - 0.5) * tb, 4.2 + Math.sin(t * 1.7) * 0.4 + (Math.random() - 0.5) * tb, -9.5);
+      camara.lookAt(0, 1.2, 10); camara.rotation.z += Math.sin(t * 0.9) * 0.06;
       camara.aspect = aspecto; camara.fov = 78 + Math.sin(t * 2) * 2; camara.updateProjectionMatrix();
     },
   };

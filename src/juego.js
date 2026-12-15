@@ -1020,10 +1020,10 @@ function empezarNevado(){$('keyRow').hidden=true;$('loadTxt').textContent='Const
     renderer.toneMappingExposure=1.15;
     console.log('Ciudad nevada en',Math.round(performance.now()-t0),'ms');$('loadTxt').textContent='Ciudad nevada lista';$('start').disabled=false;}
   catch(e){console.error(e);$('loadTxt').textContent='No he podido construir la ciudad: '+e.message;}},60);}
-function updateCiudad(dt){if(!CIUDAD)return;CIUDAD.actualizar(dt);const P=game.aPie?PIE:player;const s=40;
+function updateCiudad(dt){if(!CIUDAD)return;CIUDAD.actualizar(dt);scene.fog.near=320;scene.fog.far=1350;const P=game.aPie?PIE:player;const s=40;
   const cx=Math.round(P.x/s)*s,cz=Math.round(P.z/s)*s;sun.target.position.set(cx,0,cz);sun.position.set(cx+0.35*400,0.62*400,cz-0.7*400);}
 if(CFG.mundo==='nevado')empezarNevado();
 else if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
 $('start').onclick=()=>{$('intro').hidden=true;game.started=true;camInit=false;camRig.yaw=player.h;canvas.focus();iniciarSonido();
   if(game.modo==='reparto')empezarReparto();else toast('¡A volar!',`Sales sobre ${lastStreet||CFG.name}. W para avanzar, Espacio para subir. Esc abre el menú.`,true);};
-if(location.search.includes('debug'))window.__wc={game,PIE,player,REP,LUZ,SACO,renderer,scene,sun,AJ,get composer(){return composer;},get ciudad(){return CIUDAD;},get pn(){return PNPIE;}};
+if(location.search.includes('debug'))window.__wc={game,PIE,player,REP,LUZ,SACO,renderer,scene,sun,AJ,get composer(){return composer;},get ciudad(){return CIUDAD;},get arbol(){return ARBOL;},get pn(){return PNPIE;}};
