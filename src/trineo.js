@@ -2,6 +2,7 @@
 // Medidas en metros. Hacia delante es +Z, arriba +Y, la izquierda del trineo +X.
 // crearTrineo() devuelve { grupo, animar(dt, velocidad), ojos, faroles }.
 import * as THREE from 'three';
+import { crearReno } from './renos.js';
 
 const ROJO = '#9e1f2b', ROJO_OSC = '#6e1420', ORO = '#c8913a', NEGRO = '#17181b', GRANATE = '#5a2430';
 
@@ -229,29 +230,58 @@ export function crearTrineo() {
   const santa = papaNoel(trineo);
   // renos delante, con la lanza central y las riendas
   const renos = [reno(grupo, [0.36, 0, 2.55]), reno(grupo, [-0.36, 0, 2.55])];
-  tubo([[0, 0.7, 0.95], [0, 0.78, 1.6], [0, 0.95, 2.4], [0, 1.0, 3.0]], 0.03, M.negro, grupo, 20);
-  for (const s of [1, -1]) tubo([[s * 0.36, 1.0, 2.12], [s * 0.18, 0.98, 1.6], [0, 0.95, 1.5]], 0.012, M.correa, grupo, 16);
+  const dibujado = [trineo, ...renos.map(r => r.grupo)];
+  dibujado.push(tubo([[0, 0.7, 0.95], [0, 0.78, 1.6], [0, 0.95, 2.4], [0, 1.0, 3.0]], 0.03, M.negro, grupo, 20));
+  for (const s of [1, -1]) dibujado.push(tubo([[s * 0.36, 1.0, 2.12], [s * 0.18, 0.98, 1.6], [0, 0.95, 1.5]], 0.012, M.correa, grupo, 16));
   const riendas = [];
   for (const s of [1, -1]) riendas.push(tubo([[s * 0.12, 1.165, 0.1], [s * 0.18, 1.18, 0.9], [s * 0.3, 1.32, 2.0], [s * 0.36, 1.48, 3.2]], 0.008, M.correa, grupo, 40));
 
-  let t = 0, pn = null;
+  let t = 0, pn = null, nuevos = null;
+  const asiento = new THREE.Group(); trineo.add(asiento);
   const api = {
     grupo, trineo, ruedas, faroles, renos, santa,
     ojos: santa.ojos,
     // cambia el Papá Noel dibujado por el modelo realista (con su esqueleto) y le lleva las riendas a las manos
     ponerPapaNoel(p) {
-      pn = p; santa.grupo.visible = false; p.grupo.position.set(0.02, 1.64, -0.36); trineo.add(p.grupo);
-      api.ojos.set(0.07, 1.98, -0.45);
+      pn = p; santa.grupo.visible = false; p.grupo.position.set(0.02, 1.64, -0.36); asiento.add(p.grupo);
+      if (!nuevos) api.ojos.set(0.07, 1.98, -0.45);
       riendas.forEach((r, i) => { const s = i ? -1 : 1; r.geometry.dispose();
         r.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[s * 0.2, 1.38, -0.12], [s * 0.22, 1.36, 0.6], [s * 0.3, 1.38, 1.8], [s * 0.36, 1.48, 3.2]].map(q => new THREE.Vector3(...q))), 40, 0.008, 8); });
     },
     // vel en m/s; en el aire los renos «galopan» por el cielo
+    // trineo de verdad (holiday decorated sled) y los 9 renos (ocho en parejas y Rudolph delante)
+    ponerModelos(sled, renoBase) {
+      for (const o of dibujado) o.visible = false; for (const r of riendas) r.visible = false;
+      nuevos = new THREE.Group(); grupo.add(nuevos);
+      sled.rotation.y = Math.PI / 2; sled.scale.setScalar(0.6); sled.position.y = 1.135;
+      sled.traverse(o => { if (o.isMesh) { o.castShadow = true; const m = o.material; if (m && m.name === 'Gold') { m.metalness = 0.85; m.roughness = 0.35; } } });
+      nuevos.add(sled);
+      // Papá Noel en el asiento acolchado
+      grupo.add(asiento); asiento.position.set(0, 1.335 - 1.64, -0.13 + 0.36); api.ojos.set(0.07, 1.98 + asiento.position.y, -0.45 + asiento.position.z);
+      // faroles en la parte delantera
+      for (const f of faroles) { nuevos.add(f); f.position.set(Math.sign(f.position.x) * 0.62, 1.55, 0.95); }
+      // renos: cuatro parejas y Rudolph en cabeza
+      const sitio = []; for (let k = 0; k < 4; k++) for (const x of [0.5, -0.5]) sitio.push([x, 2.6 + k * 1.9]); sitio.push([0, 2.6 + 4 * 1.9]);
+      api.renosNuevos = sitio.map(([x, z], i) => { const r = crearReno(renoBase, i === 8); r.grupo.position.set(x, 0, z); nuevos.add(r.grupo); return r; });
+      // tiro central, tirantes de cada reno, cinchas con cascabeles dorados y riendas hasta las manos de Papá Noel
+      const zf = sitio[8][1] + 0.5;
+      tubo([[0, 0.85, 1.4], [0, 0.95, 4], [0, 1.0, zf - 1.5], [0, 1.02, zf]], 0.018, M.correa, nuevos, 60);
+      for (const [x, z] of sitio) {
+        if (x) tubo([[x, 1.02, z + 0.5], [x * 0.6, 1.0, z + 0.9], [0, 0.98, z + 1.25]], 0.012, M.correa, nuevos, 12);
+        const c = malla(new THREE.TorusGeometry(1, 0.03, 8, 28), M.correa, [x, 0.92, z + 0.22], nuevos); c.scale.set(0.26, 0.3, 1);
+        for (const s of [1, -1]) esfera(0.035, M.oro, [x + s * 0.26, 0.92, z + 0.22], null, nuevos);
+        const col = malla(new THREE.TorusGeometry(1, 0.028, 8, 28), M.correa, [x, 1.28, z + 0.62], nuevos); col.scale.set(0.15, 0.17, 1); col.rotation.x = -0.5;
+        for (let k = 0; k < 5; k++) { const a = Math.PI * (0.65 + k * 0.175); esfera(0.028, M.oro, [x + Math.cos(a) * 0.16, 1.28 + Math.sin(a) * 0.16 * Math.cos(0.5), z + 0.62 + Math.sin(a) * 0.08], null, nuevos); }
+      }
+      for (const s of [1, -1]) tubo([[s * 0.22, 1.32, 0.05], [s * 0.3, 1.25, 1.2], [s * 0.42, 1.3, 2.4], [s * 0.5, 1.45, 3.2]], 0.008, M.correa, nuevos, 40);
+    },
     verPapaNoel(v) { (pn ? pn.grupo : santa.grupo).visible = v; },
     animar(dt, vel, giro = 0) {
       t += dt;
       if (pn) pn.animar(dt, giro, vel);
       const ritmo = 1.4 + Math.min(2.4, Math.abs(vel) * 0.06);
       for (const w of ruedas) w.rotation.x += vel * dt / 0.45;
+      if (api.renosNuevos) for (const r of api.renosNuevos) r.animar(dt, ritmo * 0.7);
       for (const r of renos) {
         r.cuerpo.position.y = Math.sin(t * ritmo * Math.PI * 2) * 0.05;
         r.cuerpo.rotation.x = Math.sin(t * ritmo * Math.PI * 2 + 0.6) * 0.04;

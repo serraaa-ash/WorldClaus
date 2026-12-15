@@ -1,4 +1,4 @@
-# Prepara los modelos de Papá Noel hechos con IA: texturas PNG de 2048 px a JPEG de la misma resolución
+# Prepara un modelo .glb para el juego: texturas PNG a JPEG con la misma resolución (pesa mucho menos).
 # (el .glb baja de ~24 MB a unos 8 MB sin perder detalle visible). La geometría la comprime luego el workflow (Draco).
 import json,struct,io,sys
 from PIL import Image

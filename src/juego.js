@@ -9,6 +9,7 @@ const modelLoader=()=>{if(!vehDraco)vehDraco=new DRACOLoader().setDecoderPath(DR
 import { alturaSuelo } from './osm-vivo.js';
 import { crearTrineo } from './trineo.js';
 import { montarPapaNoel } from './papanoel.js';
+import { prepararReno } from './renos.js';
 import * as TR from '3d-tiles-renderer';
 import * as TP from '3d-tiles-renderer/plugins';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
@@ -375,8 +376,12 @@ const pg=new THREE.Group();scene.add(pg);
 // trineo con los renos; Papá Noel realista se carga aparte (pesa más) y sustituye al dibujado
 const TRINEO=crearTrineo();pg.add(TRINEO.grupo);
 {const luz=new THREE.PointLight(C('#ffb35c'),45,20,1.4);luz.position.set(0,2.1,0.6);TRINEO.grupo.add(luz);}
-{const rel=new THREE.PointLight(C('#9fb8ff'),30,14,1.4);rel.position.set(0,3.2,-3.5);TRINEO.grupo.add(rel);}   // luz de luna de relleno para que se vea el trineo por detrás   // la luz de los faroles ilumina el trineo de noche
-modelLoader().load(import.meta.env.BASE_URL+'modelos/papanoel.glb',gl=>{const p=montarPapaNoel(gl.scene);if(p)TRINEO.ponerPapaNoel(p);},undefined,e=>console.warn('No se pudo cargar a Papá Noel',e));
+{const rel=new THREE.PointLight(C('#9fb8ff'),30,14,1.4);rel.position.set(0,3.2,-3.5);TRINEO.grupo.add(rel);}   // luz de luna de relleno para que se vea el trineo por detrás
+{const ren=new THREE.PointLight(C('#a9bfff'),60,16,1.2);ren.position.set(0,5,7);TRINEO.grupo.add(ren);}   // y otra sobre los renos   // la luz de los faroles ilumina el trineo de noche
+{const L=modelLoader(),M_=n=>new Promise((ok,ko)=>L.load(import.meta.env.BASE_URL+'modelos/'+n,ok,undefined,ko));
+  // trineo y los 9 renos; Papá Noel aparte (es lo que más pesa)
+  Promise.all([M_('trineo.glb'),M_('reno.glb')]).then(([sl,rn])=>TRINEO.ponerModelos(sl.scene,prepararReno(rn.scene))).catch(e=>console.warn('No se pudieron cargar el trineo o los renos',e));
+  M_('papanoel.glb').then(gl=>{const p=montarPapaNoel(gl.scene);if(p)TRINEO.ponerPapaNoel(p);}).catch(e=>console.warn('No se pudo cargar a Papá Noel',e));}
 
 function placeOnRoad(x,z,heading){let best=null,bd=1e9;const cx=Math.floor((x-minX)/CELL),cz=Math.floor((z-minZ)/CELL);
   for(let rr=0;rr<6&&!best;rr++)for(let i=cx-rr;i<=cx+rr;i++)for(let j=cz-rr;j<=cz+rr;j++){if(i<0||j<0||i>=GW||j>=GH)continue;const L=sgrid.get(j*GW+i);if(!L)continue;
@@ -531,9 +536,9 @@ function updateCamera(dt,fs){const fx=Math.cos(player.h),fz=Math.sin(player.h);l
   if(!game.started){introA+=dt*0.08;const r=30;px=player.x+Math.cos(introA)*r;pz=player.z+Math.sin(introA)*r;py=y0+10;lx=player.x;ly=y0;lz=player.z;}
   else if(game.cam===0){const e=angDiff(camRig.yaw,player.h+yawUse);
     if(look.drag||held){camRig.yaw+=e*Math.min(1,dt*12);camRig.yv=0;}else{const K=3.2;camRig.yv+=(K*K*e-2*K*camRig.yv)*dt;camRig.yv=clamp(camRig.yv,-3,3);camRig.yaw+=camRig.yv*dt;}
-    const dist=11+look.zoom+clamp(Math.abs(fs)-15,0,60)*0.04,pa=0.2+look.pitch,a=camRig.yaw+Math.PI;
+    const dist=12+look.zoom+clamp(Math.abs(fs)-15,0,60)*0.04,pa=0.24+look.pitch,a=camRig.yaw+Math.PI;
     px=player.x+Math.cos(a)*dist*Math.cos(pa);pz=player.z+Math.sin(a)*dist*Math.cos(pa);py=y0+2.2+Math.sin(pa)*dist;
-    lx=player.x+Math.cos(camRig.yaw)*2;ly=y0+1.5;lz=player.z+Math.sin(camRig.yaw)*2;}
+    lx=player.x+Math.cos(camRig.yaw)*5;ly=y0+1.4;lz=player.z+Math.sin(camRig.yaw)*5;}   // mira hacia los renos
   else if(game.cam===1){pg.updateMatrixWorld(true);const o=TRINEO.ojos.clone();TRINEO.grupo.localToWorld(o);px=o.x;py=o.y;pz=o.z;const a=player.h+yawUse,pp=-0.08-look.pitch*0.7;lx=px+Math.cos(a)*Math.cos(pp)*20;lz=pz+Math.sin(a)*Math.cos(pp)*20;ly=py+Math.sin(pp)*20;}
   else{if(aer.base===null)aer.base=player.h;aer.base+=angDiff(aer.base,player.h)*Math.min(1,dt*0.6);
     const dist=aer.dist,pa=aer.pitch,a=aer.base+Math.PI+aer.yaw,ah=Math.min(8,dist*0.08);px=player.x+Math.cos(a)*dist*Math.cos(pa);pz=player.z+Math.sin(a)*dist*Math.cos(pa);py=y0+Math.sin(pa)*dist;lx=player.x+fx*ah;ly=y0;lz=player.z+fz*ah;}
