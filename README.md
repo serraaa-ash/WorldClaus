@@ -2,6 +2,8 @@
 
 Juego navideño en el navegador del mapa del mundo entero. El modelo es de Google (Photorealistic 3D Tiles), pintada de noche y con nieve, y las calles, semáforos y farolas salen de OpenStreetMap. Parte del código de WorldDrive.
 
+**Jugar:** https://serraaa-ash.github.io/WorldClaus/
+
 ## Estado
 
 - Eliges desde qué calle empiezas, igual que en WorldDrive.
