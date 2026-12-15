@@ -7,7 +7,8 @@ Juego navideño en el navegador sobre calles reales de cualquier sitio del mundo
 - Eliges desde qué calle empiezas, igual que en WorldDrive.
 - Es de noche: cielo con estrellas y luna, farolas encendidas en todas las calles, ventanas con luz y nieve en los tejados, en el suelo y cayendo.
 - Sales desde la calle con el trineo de Papá Noel y sus 9 renos (ocho en parejas y Rudolph delante, con la nariz roja) y despegas (W/S avanzar y frenar, A/D girar, Espacio subir, Mayús bajar).
-- Papá Noel gira la cabeza hacia las curvas, se inclina y se balancea; los renos galopan por el aire y las ruedas giran.
+- Papá Noel gira la cabeza hacia las curvas, se inclina y se balancea; los renos galopan por el aire con cascabeles en el collar y la cincha, y detrás de Papá Noel va el saco con los regalos.
+- Suenan cascabeles suaves (sintetizados en el navegador), más seguidos cuanto más rápido vas. Tecla M para quitar el sonido.
 - Pendiente: modo libre y modo contrarreloj repartiendo regalos (saltar del trineo y volar entre las casas).
 
 Necesita internet: la ciudad 3D, el buscador, la descarga de calles y el mapa del GPS vienen de la red.
@@ -32,6 +33,8 @@ Copia `.env.example` a `.env` con tu token de Cesium ion y ejecuta `npm install 
 - Modelos 3D de Papá Noel: aportados por Antonio (generados con IA).
 - Modelo «Reindeer 3D» de soufiane oujihi (Sketchfab), licencia CC BY 4.0, articulado por código.
 - Modelo «Holiday decorated Sled» de assetfactory (Sketchfab), licencia Sketchfab Standard.
+- Modelo «Jingle Bell | The Polar Express» de Vlad (Sketchfab), licencia CC BY 4.0, recoloreado en latón.
+- Modelo «Stylized Christmas Gifts - Boxes, Bags & Sack» de WillowBoxArt (Sketchfab), licencia CC BY 4.0.
 
 - Imágenes 3D © Google.
 - Calles y datos del mapa © colaboradores de OpenStreetMap (ODbL). Búsqueda con Nominatim y descarga con Overpass API.

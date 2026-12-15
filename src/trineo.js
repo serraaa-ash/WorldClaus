@@ -261,7 +261,7 @@ export function crearTrineo() {
       // faroles en la parte delantera
       for (const f of faroles) { nuevos.add(f); f.position.set(Math.sign(f.position.x) * 0.62, 1.55, 0.95); }
       // renos: cuatro parejas y Rudolph en cabeza
-      const sitio = []; for (let k = 0; k < 4; k++) for (const x of [0.5, -0.5]) sitio.push([x, 2.6 + k * 1.9]); sitio.push([0, 2.6 + 4 * 1.9]);
+      const sitio = api.sitios = []; for (let k = 0; k < 4; k++) for (const x of [0.5, -0.5]) sitio.push([x, 2.6 + k * 1.9]); sitio.push([0, 2.6 + 4 * 1.9]);
       api.renosNuevos = sitio.map(([x, z], i) => { const r = crearReno(renoBase, i === 8); r.grupo.position.set(x, 0, z); nuevos.add(r.grupo); return r; });
       // tiro central, tirantes de cada reno, cinchas con cascabeles dorados y riendas hasta las manos de Papá Noel
       const zf = sitio[8][1] + 0.5;
@@ -269,11 +269,33 @@ export function crearTrineo() {
       for (const [x, z] of sitio) {
         if (x) tubo([[x, 1.02, z + 0.5], [x * 0.6, 1.0, z + 0.9], [0, 0.98, z + 1.25]], 0.012, M.correa, nuevos, 12);
         const c = malla(new THREE.TorusGeometry(1, 0.03, 8, 28), M.correa, [x, 0.92, z + 0.22], nuevos); c.scale.set(0.26, 0.3, 1);
-        for (const s of [1, -1]) esfera(0.035, M.oro, [x + s * 0.26, 0.92, z + 0.22], null, nuevos);
         const col = malla(new THREE.TorusGeometry(1, 0.028, 8, 28), M.correa, [x, 1.28, z + 0.62], nuevos); col.scale.set(0.15, 0.17, 1); col.rotation.x = -0.5;
-        for (let k = 0; k < 5; k++) { const a = Math.PI * (0.65 + k * 0.175); esfera(0.028, M.oro, [x + Math.cos(a) * 0.16, 1.28 + Math.sin(a) * 0.16 * Math.cos(0.5), z + 0.62 + Math.sin(a) * 0.08], null, nuevos); }
       }
       for (const s of [1, -1]) tubo([[s * 0.22, 1.32, 0.05], [s * 0.3, 1.25, 1.2], [s * 0.42, 1.3, 2.4], [s * 0.5, 1.45, 3.2]], 0.008, M.correa, nuevos, 40);
+    },
+    // cascabeles (en el collar y la cincha de cada reno, todos en dos instancias) y el saco con regalos detrás de Papá Noel
+    ponerAdornos(cascabel, regalos) {
+      if (!nuevos || !api.sitios) return false;
+      const sitios = [];
+      for (const [x, z] of api.sitios) {
+        for (let k = 0; k < 3; k++) { const a = Math.PI * (1.25 + k * 0.25); sitios.push([x + Math.cos(a) * 0.16, 1.2 + Math.sin(a) * 0.1, z + 0.6 + Math.sin(a) * 0.06]); }
+        for (const s of [1, -1]) sitios.push([x + s * 0.27, 0.86, z + 0.22]);
+      }
+      cascabel.updateMatrixWorld(true);
+      const piezas = []; cascabel.traverse(o => { if (o.isMesh) piezas.push(o); });
+      const base = new THREE.Matrix4().makeRotationZ(-Math.PI / 2).multiply(new THREE.Matrix4().makeScale(0.0018, 0.0018, 0.0018));
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+      for (const o of piezas) {
+        const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); g.applyMatrix4(base);
+        const mat = o.material.clone();
+        if (/Bell/i.test(mat.name)) { mat.map = null; mat.color.set('#d9a640'); mat.metalness = 0.85; mat.roughness = 0.28; }
+        const im = new THREE.InstancedMesh(g, mat, sitios.length); im.castShadow = true;
+        sitios.forEach((p, i) => { q.setFromEuler(e.set(0, i * 1.7, 0)); m4.compose(new THREE.Vector3(...p), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i, m4); });
+        im.computeBoundingSphere(); nuevos.add(im);
+      }
+      regalos.scale.setScalar(0.34); regalos.position.set(0.04, 1.46, -0.97); regalos.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      nuevos.add(regalos);
+      return true;
     },
     verPapaNoel(v) { (pn ? pn.grupo : santa.grupo).visible = v; },
     animar(dt, vel, giro = 0) {

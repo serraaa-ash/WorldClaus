@@ -380,7 +380,8 @@ const TRINEO=crearTrineo();pg.add(TRINEO.grupo);
 {const ren=new THREE.PointLight(C('#a9bfff'),60,16,1.2);ren.position.set(0,5,7);TRINEO.grupo.add(ren);}   // y otra sobre los renos   // la luz de los faroles ilumina el trineo de noche
 {const L=modelLoader(),M_=n=>new Promise((ok,ko)=>L.load(import.meta.env.BASE_URL+'modelos/'+n,ok,undefined,ko));
   // trineo y los 9 renos; Papá Noel aparte (es lo que más pesa)
-  Promise.all([M_('trineo.glb'),M_('reno.glb')]).then(([sl,rn])=>TRINEO.ponerModelos(sl.scene,prepararReno(rn.scene))).catch(e=>console.warn('No se pudieron cargar el trineo o los renos',e));
+  Promise.all([M_('trineo.glb'),M_('reno.glb')]).then(([sl,rn])=>{TRINEO.ponerModelos(sl.scene,prepararReno(rn.scene));return Promise.all([M_('cascabel.glb'),M_('regalos.glb')]);})
+    .then(([cb,rg])=>TRINEO.ponerAdornos(cb.scene,rg.scene)).catch(e=>console.warn('No se pudieron cargar el trineo, los renos o los adornos',e));
   M_('papanoel.glb').then(gl=>{const p=montarPapaNoel(gl.scene);if(p)TRINEO.ponerPapaNoel(p);}).catch(e=>console.warn('No se pudo cargar a Papá Noel',e));}
 
 function placeOnRoad(x,z,heading){let best=null,bd=1e9;const cx=Math.floor((x-minX)/CELL),cz=Math.floor((z-minZ)/CELL);
@@ -413,7 +414,7 @@ const keys={};
 const enPantalla=()=>!game.started;
 addEventListener('keydown',e=>{if(e.target&&(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT'))return;keys[e.code]=true;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
-  if(e.repeat||enPantalla())return;if(e.code==='KeyC')cycleCam();if(e.code==='KeyR')resetCar();if(e.code==='KeyG')cycleQuality();if(e.code==='KeyP')toggleMap();if(e.code==='Escape'&&game.mapOpen)closeMap();});
+  if(e.repeat||enPantalla())return;if(e.code==='KeyC')cycleCam();if(e.code==='KeyR')resetCar();if(e.code==='KeyG')cycleQuality();if(e.code==='KeyM')toggleSound();if(e.code==='KeyP')toggleMap();if(e.code==='Escape'&&game.mapOpen)closeMap();});
 addEventListener('keyup',e=>{keys[e.code]=false;});addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
 const touch={L:false,R:false,G:false,B:false};
 for(const [id,k] of[['tL','L'],['tR','R'],['tG','G'],['tB','B']]){const el=$(id);const on=v=>e=>{e.preventDefault();touch[k]=v;el.classList.toggle('on',v);};
@@ -499,6 +500,18 @@ function stepPlayer(dt){if(!game.started)return 0;
 function updateGround(dt){if(!calibrated)return;groundT+=dt;if(groundT<1/15)return;groundT=0;const y=groundAt(player.x,player.z,player.y+3);if(y!==null)player.gy=y;}
 function placePlayerMesh(dt){pg.position.set(player.x,player.y,player.z);pg.rotation.set(0,Math.PI/2-player.h,0);TRINEO.grupo.rotation.set(-player.pitch,0,-player.bank);
   const enSuelo=player.y-player.gy<0.3;TRINEO.animar(dt,enSuelo?player.speed:Math.max(player.speed,6),player.steer);}
+
+/* cascabeles: cada tintineo son varios parciales metálicos con un ataque muy corto y una caída suave */
+const CASC={ctx:null,sal:null,on:true,t:0};try{CASC.on=localStorage.getItem(PFX+'sonido')!=='off';}catch(_){}
+function iniciarSonido(){if(CASC.ctx)return;try{const ctx=new (window.AudioContext||window.webkitAudioContext)();const sal=ctx.createGain();sal.gain.value=CASC.on?0.5:0;
+  const filtro=ctx.createBiquadFilter();filtro.type='lowpass';filtro.frequency.value=7000;sal.connect(filtro).connect(ctx.destination);CASC.ctx=ctx;CASC.sal=sal;}catch(e){console.warn('Sin sonido',e);}}
+function tintineo(fuerza){const ctx=CASC.ctx;if(!ctx)return;const t0=ctx.currentTime+Math.random()*0.02,f0=1900+Math.random()*900;
+  const pan=ctx.createStereoPanner?ctx.createStereoPanner():null;if(pan){pan.pan.value=(Math.random()-0.5)*1.2;pan.connect(CASC.sal);}
+  for(const [r,a,dur] of[[1,1,0.32],[2.76,0.5,0.2],[5.4,0.25,0.12],[8.9,0.12,0.07]]){if(f0*r>16000)continue;const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=f0*r*(1+(Math.random()-0.5)*0.01);
+    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(0.05*a*fuerza,t0+0.003);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);o.connect(g).connect(pan||CASC.sal);o.start(t0);o.stop(t0+dur+0.05);}}
+function updateCascabeles(dt,vel){if(!CASC.ctx||!CASC.on||!game.started)return;const ritmo=2.5+Math.min(10,Math.abs(vel)*0.18);   // tintineos por segundo
+  CASC.t+=dt*ritmo;while(CASC.t>1){CASC.t-=1+Math.random()*0.4;tintineo(0.45+Math.random()*0.55);}}
+function toggleSound(){CASC.on=!CASC.on;try{localStorage.setItem(PFX+'sonido',CASC.on?'on':'off');}catch(_){}if(CASC.sal)CASC.sal.gain.value=CASC.on?0.5:0;toast(CASC.on?'Sonido activado':'Sonido desactivado','',true);}
 
 /* letrero de la calle */
 let plaqT=0;
@@ -673,7 +686,7 @@ if(BM.markers.length)setTimeout(()=>{},0);
 const spdEl=$('spd');const clock=new THREE.Clock();let simT=0,hudT=0,slowT=0,fpsN=0,fpsT0=performance.now(),warm=0;
 function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),0.1);simT+=dt;warm+=dt;
   const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);
-  updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);
+  updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);updateCascabeles(dt,fs);
   if(tiles){camera.updateMatrixWorld();tiles.update();tryCalibrate();}
   slowT+=dt;if(slowT>1){slowT=0;updateAttribution();}
   hudT+=dt;if(hudT>0.05){hudT=0;$('kmh').textContent=Math.round(Math.abs(fs)*3.6);spdEl.style.setProperty('--v',Math.min(1,Math.abs(fs)*3.6/200).toFixed(3));$('gear').textContent='ALT '+Math.max(0,Math.round(player.y-player.gy))+' m';drawMinimap();}
@@ -694,5 +707,5 @@ function begin(key){key=(key||'').trim();if(!key){$('loadTxt').textContent='Pega
   setTimeout(()=>{if(!calibrated){$('loadTxt').textContent='Está tardando: revisa que el token sea correcto (en Cesium ion, que incluya el recurso Google Photorealistic 3D Tiles). Puedes arrancar igualmente.';$('start').disabled=false;}},25000);}
 $('loadKey').onclick=()=>begin($('apikey').value);
 if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
-$('start').onclick=()=>{$('intro').hidden=true;game.started=true;camInit=false;camRig.yaw=player.h;canvas.focus();
+$('start').onclick=()=>{$('intro').hidden=true;game.started=true;camInit=false;camRig.yaw=player.h;canvas.focus();iniciarSonido();
   toast('¡A volar!',`Sales sobre ${lastStreet||CFG.name}. W para avanzar, Espacio para subir.`,true);};
