@@ -36,7 +36,7 @@ export function montarPapaNoel(escena) {
   const grupo = new THREE.Group(); grupo.add(sk); grupo.scale.setScalar(ESCALA);
   let t = 0, mira = 0, inclina = 0;
   return {
-    grupo,
+    grupo, espalda, cabeza,
     // giro: -1..1 (hacia dónde se gira), vel: m/s
     animar(dt, giro, vel) {
       t += dt;

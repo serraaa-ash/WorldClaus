@@ -3,6 +3,7 @@
 // crearTrineo() devuelve { grupo, animar(dt, velocidad), ojos, faroles }.
 import * as THREE from 'three';
 import { crearReno } from './renos.js';
+import { mergeGeometries as mezclar } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const ROJO = '#9e1f2b', ROJO_OSC = '#6e1420', ORO = '#c8913a', NEGRO = '#17181b', GRANATE = '#5a2430';
 
@@ -28,7 +29,7 @@ const M = {
   oro: new THREE.MeshStandardMaterial({ color: ORO, roughness: 0.3, metalness: 0.9 }),
   negro: new THREE.MeshStandardMaterial({ color: NEGRO, roughness: 0.45, metalness: 0.5 }),
   goma: new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.9 }),
-  cristal: new THREE.MeshStandardMaterial({ color: '#ffd28a', emissive: '#ffb24a', emissiveIntensity: 2.2, roughness: 0.2, transparent: true, opacity: 0.85 }),
+  cristal: new THREE.MeshStandardMaterial({ color: '#ffd28a', emissive: '#ffb24a', emissiveIntensity: 1.3, roughness: 0.2, transparent: true, opacity: 0.85 }),
   vela: new THREE.MeshBasicMaterial({ color: '#fff3c4', toneMapped: false }),
   traje: new THREE.MeshStandardMaterial({ color: '#c3171f', roughness: 0.7 }),
   piel: new THREE.MeshStandardMaterial({ color: '#f1c6a8', roughness: 0.6 }),
@@ -236,7 +237,33 @@ export function crearTrineo() {
   const riendas = [];
   for (const s of [1, -1]) riendas.push(tubo([[s * 0.12, 1.165, 0.1], [s * 0.18, 1.18, 0.9], [s * 0.3, 1.32, 2.0], [s * 0.36, 1.48, 3.2]], 0.008, M.correa, grupo, 40));
 
-  let t = 0, pn = null, nuevos = null;
+  let t = 0, pn = null, nuevos = null, curva = 0, manos = null;
+  const _v = new THREE.Vector3(), _w = new THREE.Vector3();
+  function tuboDe(m, pts, r, seg) { m.geometry.dispose(); m.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, 6, false); }
+  // punto de un reno (en su sistema) pasado al del trineo
+  const enTrineo = (r, x, y, z) => { _v.set(x, y, z); r.grupo.updateMatrix(); return _v.applyMatrix4(r.grupo.matrix).clone(); };
+  function rehacerCorreas() {
+    const R = api.renosNuevos, C = api.correas;
+    // tiro central: pasa por el centro de cada pareja
+    const tiro = [new THREE.Vector3(0, 0.85, 1.4)];
+    for (let k = 0; k < 4; k++) { const a = enTrineo(R[2 * k], 0, 1.0, 0.5), b = enTrineo(R[2 * k + 1], 0, 1.0, 0.5); tiro.push(a.add(b).multiplyScalar(0.5)); }
+    tiro.push(enTrineo(R[8], 0, 1.02, 0.5));
+    tuboDe(C.tiro, tiro, 0.018, 60);
+    // tirantes: de la cincha de cada reno al tiro
+    R.forEach((r, i) => { const k = Math.min(4, i >> 1), a = enTrineo(r, 0, 1.02, 0.5), c = tiro[k + 1].clone().lerp(tiro[k], 0.35); const m = a.clone().lerp(c, 0.5); m.y -= 0.04; tuboDe(C.tirantes[i], [a, m, c], 0.012, 10); });
+    // riendas: de las manos de Papá Noel a la primera pareja, con algo de comba que se mueve
+    if (pn && !manos && pn.espalda) {
+      grupo.updateMatrixWorld(true); manos = [1, -1].map(s => { const o = new THREE.Object3D(); _w.set(s * 0.22, 1.32, 0.05); grupo.localToWorld(_w); pn.espalda.add(o); pn.espalda.worldToLocal(o.position.copy(_w)); return o; });
+    }
+    [1, -1].forEach((s, i) => {
+      let h; if (manos) { grupo.updateMatrixWorld(true); h = manos[i].getWorldPosition(new THREE.Vector3()); grupo.worldToLocal(h); } else h = new THREE.Vector3(s * 0.22, 1.32, 0.05);
+      const fin = enTrineo(R[i], 0, 1.42, 0.75);
+      const tensa = 1 - Math.max(0, s * curva) * 0.8;   // la rienda del lado del giro va tensa
+      const comba = (0.18 + 0.05 * Math.sin(t * 5 + i)) * tensa;
+      const m1 = h.clone().lerp(fin, 0.33), m2 = h.clone().lerp(fin, 0.66); m1.y -= comba; m2.y -= comba * 0.8;
+      tuboDe(C.riendas[i], [h, m1, m2, fin], 0.009, 30);
+    });
+  }
   const asiento = new THREE.Group(); trineo.add(asiento);
   const api = {
     grupo, trineo, ruedas, faroles, renos, santa,
@@ -254,67 +281,94 @@ export function crearTrineo() {
       for (const o of dibujado) o.visible = false; for (const r of riendas) r.visible = false;
       nuevos = new THREE.Group(); grupo.add(nuevos);
       sled.rotation.y = Math.PI / 2; sled.scale.setScalar(0.6); sled.position.y = 1.135;
-      sled.traverse(o => { if (o.isMesh) { o.castShadow = true; const m = o.material; if (m && m.name === 'Gold') { m.metalness = 0.85; m.roughness = 0.35; } } });
+      sled.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; const m = o.material; if (m && m.name === 'Gold') { m.metalness = 0.85; m.roughness = 0.35; } } });
       nuevos.add(sled);
       // Papá Noel en el asiento acolchado
       grupo.add(asiento); asiento.position.set(0, 1.335 - 1.64, -0.13 + 0.36); api.ojos.set(0.07, 1.98 + asiento.position.y, -0.45 + asiento.position.z);
-      // faroles en la parte delantera
       for (const f of faroles) { nuevos.add(f); f.position.set(Math.sign(f.position.x) * 0.62, 1.55, 0.95); }
-      // renos: cuatro parejas y Rudolph en cabeza
+      // renos: cuatro parejas y Rudolph en cabeza. Cada uno lleva su cincha y su collar
       const sitio = api.sitios = []; for (let k = 0; k < 4; k++) for (const x of [0.5, -0.5]) sitio.push([x, 2.6 + k * 1.9]); sitio.push([0, 2.6 + 4 * 1.9]);
-      api.renosNuevos = sitio.map(([x, z], i) => { const r = crearReno(renoBase, i === 8); r.grupo.position.set(x, 0, z); nuevos.add(r.grupo); return r; });
-      // tiro central, tirantes de cada reno, cinchas con cascabeles dorados y riendas hasta las manos de Papá Noel
-      const zf = sitio[8][1] + 0.5;
-      tubo([[0, 0.85, 1.4], [0, 0.95, 4], [0, 1.0, zf - 1.5], [0, 1.02, zf]], 0.018, M.correa, nuevos, 60);
-      for (const [x, z] of sitio) {
-        if (x) tubo([[x, 1.02, z + 0.5], [x * 0.6, 1.0, z + 0.9], [0, 0.98, z + 1.25]], 0.012, M.correa, nuevos, 12);
-        const c = malla(new THREE.TorusGeometry(1, 0.03, 8, 28), M.correa, [x, 0.92, z + 0.22], nuevos); c.scale.set(0.26, 0.3, 1);
-        const col = malla(new THREE.TorusGeometry(1, 0.028, 8, 28), M.correa, [x, 1.28, z + 0.62], nuevos); col.scale.set(0.15, 0.17, 1); col.rotation.x = -0.5;
-      }
-      for (const s of [1, -1]) tubo([[s * 0.22, 1.32, 0.05], [s * 0.3, 1.25, 1.2], [s * 0.42, 1.3, 2.4], [s * 0.5, 1.45, 3.2]], 0.008, M.correa, nuevos, 40);
+      api.renosNuevos = sitio.map(([x, z], i) => {
+        const r = crearReno(renoBase, i === 8); r.x0 = x; r.z0 = z; r.grupo.position.set(x, 0, z); nuevos.add(r.grupo);
+        const c = malla(new THREE.TorusGeometry(1, 0.03, 8, 28), M.correa, [0, 0.92, 0.22], r.grupo); c.scale.set(0.26, 0.3, 1);
+        const col = malla(new THREE.TorusGeometry(1, 0.028, 8, 28), M.correa, [0, 1.28, 0.62], r.grupo); col.scale.set(0.15, 0.17, 1); col.rotation.x = -0.5;
+        return r;
+      });
+      // correas que se mueven con los renos: se rehacen en cada fotograma
+      api.correas = { tiro: malla(new THREE.BufferGeometry(), M.correa, null, nuevos), tirantes: sitio.map(() => malla(new THREE.BufferGeometry(), M.correa, null, nuevos)), riendas: [0, 1].map(() => malla(new THREE.BufferGeometry(), M.correa, null, nuevos)) };
+      for (const m of [api.correas.tiro, ...api.correas.tirantes, ...api.correas.riendas]) m.frustumCulled = false;
     },
-    // cascabeles (en el collar y la cincha de cada reno, todos en dos instancias) y el saco con regalos detrás de Papá Noel
+    // cascabeles en el collar y la cincha de cada reno; el saco grande de regalos atrás y algunos paquetes alrededor
     ponerAdornos(cascabel, regalos) {
-      if (!nuevos || !api.sitios) return false;
+      if (!nuevos || !api.renosNuevos) return false;
       const sitios = [];
-      for (const [x, z] of api.sitios) {
-        for (let k = 0; k < 3; k++) { const a = Math.PI * (1.25 + k * 0.25); sitios.push([x + Math.cos(a) * 0.16, 1.2 + Math.sin(a) * 0.1, z + 0.6 + Math.sin(a) * 0.06]); }
-        for (const s of [1, -1]) sitios.push([x + s * 0.27, 0.86, z + 0.22]);
-      }
+      for (let k = 0; k < 3; k++) { const a = Math.PI * (1.25 + k * 0.25); sitios.push([Math.cos(a) * 0.16, 1.2 + Math.sin(a) * 0.1, 0.6 + Math.sin(a) * 0.06]); }
+      for (const s of [1, -1]) sitios.push([s * 0.27, 0.86, 0.22]);
       cascabel.updateMatrixWorld(true);
       const piezas = []; cascabel.traverse(o => { if (o.isMesh) piezas.push(o); });
       const base = new THREE.Matrix4().makeRotationZ(-Math.PI / 2).multiply(new THREE.Matrix4().makeScale(0.0018, 0.0018, 0.0018));
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
       for (const o of piezas) {
-        const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); g.applyMatrix4(base);
-        const mat = o.material.clone();
+        // las 5 campanas de un reno en una sola geometría
+        const g0 = o.geometry.clone(); g0.applyMatrix4(o.matrixWorld); g0.applyMatrix4(base);
+        const gs = sitios.map((p, i) => { q.setFromEuler(e.set(0, i * 1.7, 0)); m4.compose(new THREE.Vector3(...p), q, new THREE.Vector3(1, 1, 1)); return g0.clone().applyMatrix4(m4); });
+        const g = mezclar(gs); const mat = o.material.clone();
         if (/Bell/i.test(mat.name)) { mat.map = null; mat.color.set('#d9a640'); mat.metalness = 0.85; mat.roughness = 0.28; }
-        const im = new THREE.InstancedMesh(g, mat, sitios.length); im.castShadow = true;
-        sitios.forEach((p, i) => { q.setFromEuler(e.set(0, i * 1.7, 0)); m4.compose(new THREE.Vector3(...p), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i, m4); });
-        im.computeBoundingSphere(); nuevos.add(im);
+        for (const r of api.renosNuevos) malla(g, mat, null, r.grupo);
       }
-      regalos.scale.setScalar(0.34); regalos.position.set(0.04, 1.46, -0.97); regalos.traverse(o => { if (o.isMesh) o.castShadow = true; });
-      nuevos.add(regalos);
+      // el saco, mucho más grande, en la trasera; las cajas y bolsas alrededor
+      regalos.updateMatrixWorld(true);
+      let saco = null; const resto = [];
+      regalos.traverse(o => { if (o.isMesh) { o.castShadow = true; (/Sack/i.test(o.name) || /Sack/i.test(o.parent && o.parent.name) ? (saco = saco || o) : resto.push(o)); } });
+      const paquetes = new THREE.Group(); paquetes.position.set(0, 1.46, -0.97); nuevos.add(paquetes);
+      if (saco) {
+        // el saco cuelga de un pivote en su boca: así se puede coger por ahí y que cuelgue
+        const pieza = saco.clone(); pieza.applyMatrix4(saco.parent.matrixWorld); const bb = new THREE.Box3().setFromObject(pieza), c = bb.getCenter(new THREE.Vector3());
+        const alto = bb.max.y - bb.min.y, boca = alto * 0.9;
+        pieza.position.sub(new THREE.Vector3(c.x, bb.min.y + boca, c.z));
+        const sacoG = new THREE.Group(); sacoG.add(pieza); const esc = 0.95;
+        sacoG.scale.setScalar(esc); sacoG.position.set(0, 1.4 + boca * esc, -0.98); nuevos.add(sacoG);
+        api.saco = sacoG; api.sacoSitio = { pos: sacoG.position.clone(), esc, boca: boca * esc };
+      }
+      const cajas = [[0.42, -0.62, 0.4, 0.5], [-0.44, -0.66, -0.3, 0.46], [0.4, -1.3, 1.1, 0.42], [-0.42, -1.28, 2.2, 0.4]];
+      resto.slice(0, cajas.length).forEach((o, i) => {
+        const [x, z, ry, sc] = cajas[i]; const p = o.clone(); p.applyMatrix4(o.parent.matrixWorld); const bb = new THREE.Box3().setFromObject(p), c = bb.getCenter(new THREE.Vector3());
+        p.position.sub(new THREE.Vector3(c.x, bb.min.y, c.z)); const g = new THREE.Group(); g.add(p); g.scale.setScalar(sc); g.position.set(x, 1.4, z); g.rotation.y = ry; nuevos.add(g);
+      });
+      api.plantillasRegalo = resto.filter(o => /Box/i.test(o.name)).map(o => { const p = o.clone(); p.applyMatrix4(o.parent.matrixWorld); const bb = new THREE.Box3().setFromObject(p), c = bb.getCenter(new THREE.Vector3()); p.position.sub(c); return p; });
       return true;
     },
     verPapaNoel(v) { (pn ? pn.grupo : santa.grupo).visible = v; },
+    // vel en m/s; giro -1..1; quieto: los renos se quedan de pie
     animar(dt, vel, giro = 0) {
       t += dt;
+      const v = Math.abs(vel), fuerza = Math.min(1, Math.max(0, (v - 0.3) / 4));
+      curva += (giro * Math.min(1, v / 12) - curva) * Math.min(1, dt * 2.2);
       if (pn) pn.animar(dt, giro, vel);
-      const ritmo = 1.4 + Math.min(2.4, Math.abs(vel) * 0.06);
+      const ritmo = 1.4 + Math.min(2.6, v * 0.05);
       for (const w of ruedas) w.rotation.x += vel * dt / 0.45;
-      if (api.renosNuevos) for (const r of api.renosNuevos) r.animar(dt, ritmo * 0.7);
+      if (api.renosNuevos) {
+        // el tiro se curva hacia el lado del giro: cada reno va por su sitio en la curva y mira hacia ella
+        const K = 0.05, Z0 = 1.4;
+        for (const r of api.renosNuevos) {
+          const d = r.z0 - Z0, off = -curva * K * d * d, pend = -2 * curva * K * d;
+          r.grupo.position.set(r.x0 * Math.cos(Math.atan(pend)) + off, 0, r.z0 - Math.abs(off) * 0.12);
+          r.grupo.rotation.set(0, Math.atan(pend), -curva * 0.12 * fuerza);
+          r.animar(dt, ritmo * 0.7, fuerza, -curva);
+        }
+        if (api.correas) rehacerCorreas();
+      }
       for (const r of renos) {
-        r.cuerpo.position.y = Math.sin(t * ritmo * Math.PI * 2) * 0.05;
-        r.cuerpo.rotation.x = Math.sin(t * ritmo * Math.PI * 2 + 0.6) * 0.04;
-        r.cab.rotation.x = Math.sin(t * ritmo * Math.PI * 2 + 1.2) * 0.08;
+        r.cuerpo.position.y = Math.sin(t * ritmo * Math.PI * 2) * 0.05 * fuerza;
+        r.cuerpo.rotation.x = Math.sin(t * ritmo * Math.PI * 2 + 0.6) * 0.04 * fuerza;
+        r.cab.rotation.x = Math.sin(t * ritmo * Math.PI * 2 + 1.2) * 0.08 * fuerza;
         for (const p of r.patas) {
           const a = (t * ritmo + p.fase) * Math.PI * 2;
-          p.cad.rotation.x = Math.sin(a) * (p.del ? 0.55 : 0.5);
-          p.rod.rotation.x = p.del ? Math.max(0, -Math.cos(a)) * 1.1 : -Math.max(0, Math.cos(a)) * 0.9;
+          p.cad.rotation.x = Math.sin(a) * (p.del ? 0.55 : 0.5) * fuerza;
+          p.rod.rotation.x = (p.del ? Math.max(0, -Math.cos(a)) * 1.1 : -Math.max(0, Math.cos(a)) * 0.9) * fuerza;
         }
       }
-      for (const f of faroles) f.children[2].material.emissiveIntensity = 2 + Math.sin(t * 17) * 0.15 + Math.sin(t * 7.3) * 0.15;
+      for (const f of faroles) f.children[2].material.emissiveIntensity = 1.2 + Math.sin(t * 17) * 0.1 + Math.sin(t * 7.3) * 0.1;
     },
   };
   return api;

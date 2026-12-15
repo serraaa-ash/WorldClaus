@@ -209,7 +209,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#07131a;color:var(--in
   radial-gradient(circle at 84% 14%,#fdf6d8 0 34px,rgba(253,246,216,.18) 35px,transparent 90px),
   radial-gradient(ellipse 120% 60% at 50% 112%,rgba(214,40,57,.22),transparent 60%),
   linear-gradient(180deg,#040a14 0%,#0a1a2e 55%,#12304a 100%)}
-#chooser::after{content:"";position:fixed;left:0;right:0;bottom:0;height:22vh;pointer-events:none;z-index:-1;
+#chooser::after{display:none;content:"";position:fixed;left:0;right:0;bottom:0;height:22vh;pointer-events:none;z-index:-1;
   background:radial-gradient(ellipse 60% 100% at 20% 100%,#e9f1fb 60%,transparent 61%),radial-gradient(ellipse 70% 90% at 80% 100%,#dfe9f6 60%,transparent 61%),radial-gradient(ellipse 50% 70% at 50% 100%,#f4f8ff 60%,transparent 61%)}
 .copos{position:fixed;inset:-100% 0 0 0;pointer-events:none;z-index:-1;will-change:transform;
   background-image:radial-gradient(3px 3px at 20px 30px,#fff 50%,transparent 51%),radial-gradient(2px 2px at 90px 120px,rgba(255,255,255,.85) 50%,transparent 51%),
@@ -237,7 +237,82 @@ html,body{height:100%;margin:0;overflow:hidden;background:#07131a;color:var(--in
 .keyrow input:focus,.srow input:focus{border-color:var(--acc-2);box-shadow:0 0 0 3px rgba(244,197,90,.22)}
 .keyrow input,.srow input{background:#06141a}
 .calles button:hover,.calles button:focus-visible{border-color:var(--acc-2);background:rgba(244,197,90,.1)}
-@media (prefers-reduced-motion:reduce){.copos{animation:none}.card::before{animation:none}}
+
+/* ===== HUD del reparto, aviso, flecha, velocidad de la luz y menús ===== */
+#rep{top:calc(14px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:flex;gap:16px;align-items:center;background:var(--panel-solid);border:1px solid var(--line-2);border-radius:14px;padding:8px 18px;box-shadow:var(--sh),inset 0 2px 0 rgba(244,248,255,.55)}
+#rep div{display:grid;text-align:center}#rep small{font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}#rep b{font:700 26px var(--f-num);font-variant-numeric:tabular-nums}
+#rep i{width:1px;height:34px;background:var(--line-2)}#rep.prisa #repT{color:var(--rojo);animation:pulse .5s infinite alternate}
+#toasts{top:calc(96px + env(safe-area-inset-top,0px))}
+#flecha{top:calc(80px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:2px;pointer-events:none}
+#flechaI{display:block;font-size:30px;line-height:1;color:var(--acc-2);text-shadow:0 0 12px rgba(244,197,90,.8),0 2px 0 #000;transition:transform .12s linear}
+#flechaD{font:700 13px var(--f-num);color:#fff;text-shadow:0 1px 3px #000}
+#aviso{left:50%;bottom:calc(120px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--acc);color:#fff;font:800 16px var(--f-body);padding:10px 18px;border-radius:999px;box-shadow:0 0 0 3px var(--acc-2),0 10px 30px rgba(214,40,57,.5);animation:pulse .7s infinite alternate}
+#aviso kbd{background:#fff;color:var(--acc);border-radius:5px;padding:1px 7px;font:800 14px var(--f-num)}
+#luz{position:fixed;inset:0;z-index:40;background:#000;opacity:0;transition:opacity .45s ease;pointer-events:none}#luz.on{opacity:1}
+#luz video{width:100%;height:100%;object-fit:cover;display:block}
+.fila{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.btn.grande{font-size:14px;padding:12px 16px;border-radius:12px}.btn.peligro:hover{border-color:var(--rojo);background:rgba(255,59,78,.16)}
+.fincard{text-align:center}.fincard .fila{justify-content:center}.estrellas{font-size:44px;color:var(--acc-2);letter-spacing:.1em;text-shadow:0 0 20px rgba(244,197,90,.6);margin:4px 0 8px}
+.pausacard{width:min(760px,100%);max-height:calc(100vh - 36px);overflow:auto}
+.phead{display:flex;align-items:center;justify-content:space-between;gap:12px}.phead h1{margin:0!important}
+.tabs{display:flex;gap:4px;margin:16px 0 14px;border-bottom:1px solid var(--line-2)}
+.tabs button{font:800 14px var(--f-body);color:var(--muted);background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;cursor:pointer;margin-bottom:-1px;transition:color .15s,border-color .15s}
+.tabs button:hover{color:var(--ink)}.tabs button.sel{color:var(--ink);border-bottom-color:var(--acc)}
+.panel h3{font:800 11px var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:14px 0 8px}
+.modos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modos button{display:grid;gap:4px;text-align:left;font:800 16px var(--f-body);color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:14px;padding:14px;cursor:pointer;transition:border-color .15s,transform .15s,background-color .15s}
+.modos button span{font-size:12.5px;font-weight:500;color:var(--muted);line-height:1.4}.modos button:hover{border-color:var(--acc-2);transform:translateY(-2px)}
+.modos button.sel{border-color:var(--acc);background:rgba(214,40,57,.16);box-shadow:inset 0 0 0 1px var(--acc)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button{font:700 13px var(--f-body);color:var(--ink);background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer}
+.seg button.sel{background:var(--acc);border-color:var(--acc);color:#fff}.seg button:hover{border-color:var(--acc-2)}
+.aj{display:grid;grid-template-columns:1fr minmax(120px,240px) 64px;align-items:center;gap:12px;font-size:14px;color:var(--ink);padding:10px 0;border-top:1px solid var(--line)}
+.aj output{font:700 13px var(--f-num);color:var(--acc-2);text-align:right}
+.aj.chk{display:flex;gap:10px}.aj input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
+.aj input[type=range]{accent-color:var(--acc);width:100%}
+.panel .keys{margin:0 0 6px}
+@media (max-width:560px){.modos{grid-template-columns:1fr}.aj{grid-template-columns:1fr 1fr 50px}}
+
+/* ===== MENÚ PRINCIPAL: portada con 3D, scroll suave y animaciones ===== */
+#chooser{position:fixed;inset:0;z-index:30;overflow-y:auto;overflow-x:hidden;padding:0;display:block}
+#chooser.cerrando{pointer-events:none}
+#portada3d{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:-2}
+.velo{position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgba(4,10,20,0) 0%,rgba(4,10,20,.0) 60%,rgba(4,10,20,.55) 100%);opacity:0}
+#chooser .copos{z-index:-1}
+#chooserIn{position:relative}
+.hero{min-height:100vh;display:grid;align-items:center;padding:clamp(20px,6vw,90px);position:relative}
+.heroTxt{max-width:min(620px,56vw)}
+.heroTit{font:700 clamp(64px,11vw,170px)/.86 var(--f-logo);margin:6px 0 18px;color:var(--nieve);letter-spacing:-.01em;text-shadow:0 6px 0 rgba(0,0,0,.35),0 0 40px rgba(255,255,255,.08)}
+.heroTit span{color:var(--acc);text-shadow:0 0 30px rgba(214,40,57,.55),0 6px 0 rgba(0,0,0,.35)}
+.heroTit .ch{display:inline-block;will-change:transform}
+.heroSub{font-size:clamp(16px,1.6vw,20px);line-height:1.55;color:#c8d3e0;max-width:46ch;margin:0 0 26px}
+.heroBtns{display:flex;flex-wrap:wrap;gap:12px}.heroBtns a{text-decoration:none;display:inline-flex;align-items:center}
+.heroBtns .btn.grande{background:rgba(10,27,32,.7)}
+.bajar{position:absolute;left:50%;bottom:26px;transform:translateX(-50%);display:grid;justify-items:center;gap:8px;font:800 10px var(--f-body);letter-spacing:.24em;text-transform:uppercase;color:#c8d3e0}
+.bajar i{width:2px;height:46px;background:linear-gradient(var(--acc-2),transparent);transform-origin:top;animation:bajar 1.8s ease-in-out infinite}
+@keyframes bajar{0%{transform:scaleY(0)}50%{transform:scaleY(1)}100%{transform:scaleY(0);transform-origin:bottom}}
+.cargaM{position:absolute;right:clamp(20px,6vw,90px);bottom:30px;font:700 12px var(--f-body);color:var(--muted);letter-spacing:.06em}
+.vuelo{height:320vh;position:relative}
+.vueloPin{height:100vh;position:relative}
+.frase{position:absolute;left:clamp(20px,7vw,110px);top:50%;transform:translateY(-50%);margin:0;font:800 clamp(34px,5.4vw,78px)/1.02 var(--f-body);letter-spacing:-.03em;color:var(--nieve);opacity:0;text-shadow:0 4px 30px rgba(0,0,0,.6);max-width:12ch}
+.frase em{font-style:normal;font-family:var(--f-logo);font-weight:700;color:var(--acc-2);letter-spacing:0}
+.frase small{display:block;font:800 12px var(--f-num);letter-spacing:.3em;color:var(--acc);margin-bottom:14px}
+.frase[data-f="1"],.frase[data-f="3"]{left:auto;right:clamp(20px,7vw,110px);text-align:right}
+.bloque{min-height:100vh;padding:clamp(60px,9vw,140px) clamp(20px,6vw,90px);display:grid;align-content:center;justify-items:center;text-align:center;position:relative}
+.titSec{font:700 clamp(40px,6vw,88px)/1 var(--f-logo);color:var(--nieve);margin:4px 0 36px;text-shadow:0 4px 0 rgba(0,0,0,.35)}
+.modosM{display:grid;grid-template-columns:repeat(2,minmax(0,420px));gap:clamp(14px,2vw,28px);width:100%;justify-content:center}
+.modoM{position:relative;text-align:left;display:grid;gap:10px;align-content:start;min-height:280px;padding:28px;border-radius:22px;cursor:pointer;color:var(--ink);font:inherit;
+  background:linear-gradient(160deg,rgba(18,48,52,.92),rgba(8,22,26,.95));border:1px solid var(--line-2);box-shadow:0 30px 60px rgba(0,0,0,.45);transition:transform .35s cubic-bezier(.2,.8,.2,1),border-color .2s,box-shadow .3s;will-change:transform}
+.modoM:hover{transform:translateY(-6px);border-color:var(--acc-2);box-shadow:0 40px 80px rgba(0,0,0,.55),0 0 0 1px var(--acc-2)}
+.modoM.sel{border-color:var(--acc);box-shadow:0 30px 70px rgba(214,40,57,.35),inset 0 0 0 2px var(--acc)}
+.modoM.sel::after{content:"Elegido";position:absolute;top:18px;right:18px;font:800 10px var(--f-body);letter-spacing:.18em;text-transform:uppercase;background:var(--acc);color:#fff;padding:5px 9px;border-radius:999px}
+.modoM .num{font:800 12px var(--f-num);letter-spacing:.3em;color:var(--acc)}
+.modoM b{font:700 clamp(34px,3.6vw,52px)/1 var(--f-logo);color:var(--nieve)}
+.modoM p{margin:0;color:#b8c4d2;font-size:15px;line-height:1.55}
+.modoM .reloj{position:absolute;right:24px;bottom:18px;font:700 48px var(--f-num);color:rgba(244,197,90,.22)}
+#ciudad .card{text-align:left;animation:none}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(90deg,rgba(4,10,20,.72) 0%,rgba(4,10,20,.35) 45%,transparent 70%)}
+#ciudad .src{max-width:760px;margin-top:22px}
+@media (max-width:760px){.heroTxt{max-width:100%}.modosM{grid-template-columns:1fr}.frase,.frase[data-f="1"],.frase[data-f="3"]{left:20px;right:20px;text-align:left;top:auto;bottom:12vh;transform:none}}
+@media (prefers-reduced-motion:reduce){.bajar i{animation:none}.copos{animation:none}.card::before{animation:none}#aviso,#rep.prisa #repT{animation:none}}
 </style>
 </head>
 <body>
@@ -248,6 +323,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#07131a;color:var(--in
 
 <div class="hud t r">
   <div id="btns">
+    <button class="btn" id="bMenu" type="button">Menú<kbd>Esc</kbd></button>
     <button class="btn" id="bMapa" type="button">Cambiar calle</button>
     <button class="btn" id="bMap" type="button">Mapa<kbd>P</kbd></button>
     <button class="btn" id="bCam" type="button">Cámara<kbd>C</kbd></button>
@@ -258,6 +334,49 @@ html,body{height:100%;margin:0;overflow:hidden;background:#07131a;color:var(--in
 </div>
 
 <div class="hud t" id="toasts" aria-live="polite"></div>
+<div class="hud" id="rep" hidden><div><small>Regalos</small><b id="repN">0 / 15</b></div><i></i><div><small>Tiempo</small><b id="repT">5:00</b></div></div>
+<div class="hud" id="flecha" hidden><span id="flechaI">▲</span><small id="flechaD"></small></div>
+<div class="hud" id="aviso" hidden>Pulsa <kbd>E</kbd> para dejar el regalo</div>
+<div id="luz" hidden><video id="luzVid" preload="auto" playsinline></video></div>
+<div class="screen" id="fin" hidden><div class="card fincard"><div class="tag">Reparto de regalos</div><h1 id="finT">¡Se acabó el tiempo!</h1><div id="finEst" class="estrellas">☆☆☆</div><p id="finTxt"></p>
+  <div class="fila"><button class="go" id="finOtra" type="button">Otra vez</button><button class="btn grande" id="finLibre" type="button">Modo libre</button><button class="btn grande" id="finSalir" type="button">Menú principal</button></div></div></div>
+<div class="screen" id="pausa" hidden><div class="card pausacard">
+  <div class="phead"><h1 class="logo">World<span>Claus</span></h1><button class="go" id="pSeguir" type="button">Continuar</button></div>
+  <nav class="tabs"><button class="sel" data-tab="tPartida" type="button">Partida</button><button data-tab="tControles" type="button">Controles</button><button data-tab="tAudio" type="button">Audio</button><button data-tab="tGraficos" type="button">Gráficos</button></nav>
+  <section class="panel" id="tPartida">
+    <h3>Modo de juego</h3>
+    <div class="modos"><button data-modo="libre" type="button"><b>Libre</b><span>Vuela con el trineo por donde quieras, sin tiempo.</span></button><button data-modo="reparto" type="button"><b>Reparto de regalos</b><span>5 minutos para dejar regalos en casas de toda la zona.</span></button></div>
+    <div class="fila"><button class="btn grande" id="pReset" type="button">Recolocar sobre la calle</button><button class="btn grande peligro" id="pSalir" type="button">Salir al menú principal</button></div>
+  </section>
+  <section class="panel" id="tControles" hidden>
+    <div class="keys">
+      <kbd>W / ↑</kbd><span>Avanzar (en el trineo hasta <span id="kVmax">200</span> km/h; a pie, andar)</span>
+      <kbd>S / ↓</kbd><span>Frenar y retroceder</span><kbd>A D / ← →</kbd><span>Girar</span>
+      <kbd>Espacio · Mayús</kbd><span>Trineo: subir y bajar. A pie: saltar (mantén en el aire para volar con magia) y correr</span>
+      <kbd>F</kbd><span>Bajarte del trineo con el saco / volver a subir (si está lejos, los renos vienen a por ti)</span>
+      <kbd>E</kbd><span>Lanzar un regalo</span><kbd>L</kbd><span>Velocidad de la luz (a la marca del mapa, al siguiente regalo o a otra zona)</span>
+      <kbd>C · P · R</kbd><span>Cámara · mapa · recolocar</span><kbd>Esc</kbd><span>Este menú</span>
+    </div>
+    <label class="aj">Sensibilidad del ratón<input type="range" min="0.3" max="2.5" step="0.1" data-aj="sens"><output></output></label>
+    <label class="aj chk"><input type="checkbox" data-aj="invertir">Invertir el eje vertical del ratón</label>
+    <label class="aj">Velocidad máxima del trineo<input type="range" min="100" max="300" step="10" data-aj="vmax"><output></output></label>
+  </section>
+  <section class="panel" id="tAudio" hidden>
+    <label class="aj chk"><input type="checkbox" id="pSon">Sonido activado <kbd>M</kbd></label>
+    <label class="aj">Volumen general<input type="range" min="0" max="100" data-aj="general"><output></output></label>
+    <label class="aj">Cascabeles<input type="range" min="0" max="100" data-aj="cascabeles"><output></output></label>
+    <label class="aj">Viento<input type="range" min="0" max="100" data-aj="viento"><output></output></label>
+    <label class="aj">Efectos (regalos, saltos)<input type="range" min="0" max="100" data-aj="efectos"><output></output></label>
+    <label class="aj">Velocidad de la luz (vídeo)<input type="range" min="0" max="100" data-aj="video"><output></output></label>
+  </section>
+  <section class="panel" id="tGraficos" hidden>
+    <h3>Calidad</h3><div class="seg"><button data-calidad="0" type="button">Baja</button><button data-calidad="1" type="button">Media</button><button data-calidad="2" type="button">Alta</button><button data-calidad="3" type="button">Ultra</button></div>
+    <h3>Nieve</h3><div class="seg"><button data-nieve="0" type="button">Sin nieve</button><button data-nieve="1" type="button">Poca</button><button data-nieve="2" type="button">Mucha</button></div>
+    <label class="aj chk"><input type="checkbox" data-aj="brillo">Resplandor de las luces (bloom)</label>
+    <label class="aj">Campo de visión<input type="range" min="45" max="90" data-aj="fov"><output></output></label>
+    <label class="aj chk"><input type="checkbox" data-aj="fps">Mostrar FPS</label>
+  </section>
+</div></div>
 
 <div id="bigmap" hidden>
   <canvas id="bm" aria-label="Mapa"></canvas><div id="bmAttr">© colaboradores de OpenStreetMap</div>
@@ -271,7 +390,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#07131a;color:var(--in
 </div></div>
 
 <div class="hud" id="attr">Google</div>
-<div class="hud b" id="help"><kbd>W S</kbd> avanzar y frenar · <kbd>A D</kbd> girar · <kbd>Espacio</kbd> subir · <kbd>Mayús</kbd> bajar · arrastra el ratón para mirar · <kbd>C</kbd> cámara</div>
+<div class="hud b" id="help"><kbd>W S</kbd> avanzar · <kbd>A D</kbd> girar · <kbd>Espacio</kbd> subir · <kbd>Mayús</kbd> bajar · <kbd>F</kbd> bajar con el saco · <kbd>E</kbd> regalo · <kbd>L</kbd> velocidad de la luz · <kbd>Esc</kbd> menú</div>
 
 <div id="touch">
   <div class="tb" id="tL" style="left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px))">◀</div>
@@ -280,18 +399,47 @@ html,body{height:100%;margin:0;overflow:hidden;background:#07131a;color:var(--in
   <div class="tb" id="tG" style="right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(104px + env(safe-area-inset-bottom,0px));font-size:15px">AVANZAR</div>
 </div>
 
-<div class="screen" id="chooser"><div class="copos"></div><div class="copos c2"></div>
-  <div class="card chooser">
-    <div class="tag">Juego navideño</div>
-    <h1 class="logo">World<span>Claus</span></h1>
-    <p>Escribe una calle de cualquier sitio del mundo y elige desde dónde empiezas. Las de España salen primero.</p>
-    <div class="buscar">
-      <label for="calleQ">Calle</label>
-      <div class="srow"><input id="calleQ" type="search" autocomplete="off" placeholder="Ej.: Calle Larga, Avenida de Andalucía…"><button class="btn" id="calleGo" type="button">Buscar</button><button class="btn" id="calleRec" type="button">Recientes</button></div>
-      <p id="calleTxt" class="loadtxt"></p>
-      <ul id="calleRes" class="calles"></ul>
-    </div>
-    <div class="src">Mapa, calles y GPS © colaboradores de OpenStreetMap (ODbL) · Altura del terreno: Open-Meteo.</div>
+<div id="chooser">
+  <canvas id="portada3d" aria-hidden="true"></canvas><div class="velo" id="velo"></div><div class="copos"></div><div class="copos c2"></div>
+  <div id="chooserIn">
+    <section class="hero" id="hero">
+      <div class="heroTxt">
+        <div class="tag">Juego navideño · 2026</div>
+        <h1 class="heroTit" id="heroTit">World<span>Claus</span></h1>
+        <p class="heroSub" id="heroSub">Sube al trineo de Papá Noel y reparte la Navidad sobre las calles reales de cualquier ciudad del mundo.</p>
+        <div class="heroBtns"><a class="go" href="#ciudad" data-ir="#ciudad">Elegir ciudad</a><a class="btn grande" href="#modos" data-ir="#modos">Ver los modos</a></div>
+      </div>
+      <div class="bajar" aria-hidden="true"><span>Desliza</span><i></i></div>
+      <div class="cargaM" id="cargaM">Cargando a Papá Noel…</div>
+    </section>
+    <section class="vuelo" id="vuelo">
+      <div class="vueloPin" id="vueloPin">
+        <p class="frase" data-f="0"><small>01</small>Nueve renos.<br><em>Rudolph</em> va delante.</p>
+        <p class="frase" data-f="1"><small>02</small>Hasta <em>200 km/h</em><br>sobre calles de verdad.</p>
+        <p class="frase" data-f="2"><small>03</small>Bájate con el saco<br>y <em>reparte</em> casa por casa.</p>
+        <p class="frase" data-f="3"><small>04</small>Y si llegas tarde…<br><em>velocidad de la luz.</em></p>
+      </div>
+    </section>
+    <section class="bloque" id="modos">
+      <div class="tag">Modos de juego</div><h2 class="titSec">¿Cómo quieres jugar?</h2>
+      <div class="modosM">
+        <button class="modoM" data-modo="libre" type="button"><span class="num">01</span><b>Libre</b><p>Vuela con el trineo por donde quieras, sin prisas. Bájate, salta por los tejados y viaja a la velocidad de la luz.</p></button>
+        <button class="modoM" data-modo="reparto" type="button"><span class="num">02</span><b>Reparto de regalos</b><p>5 minutos para dejar regalos en 15 casas repartidas por toda la zona. Cada casa brilla con una luz dorada.</p><span class="reloj">5:00</span></button>
+      </div>
+    </section>
+    <section class="bloque" id="ciudad">
+      <div class="tag">Paso final</div><h2 class="titSec">Elige desde dónde despegas</h2>
+      <div class="card chooser">
+        <p>Escribe una calle de cualquier sitio del mundo. Las de España salen primero. Modo elegido: <b id="modoTxt">Libre</b>.</p>
+        <div class="buscar">
+          <label for="calleQ">Calle</label>
+          <div class="srow"><input id="calleQ" type="search" autocomplete="off" placeholder="Ej.: Calle Larga, Avenida de Andalucía…"><button class="btn" id="calleGo" type="button">Buscar</button><button class="btn" id="calleRec" type="button">Recientes</button></div>
+          <p id="calleTxt" class="loadtxt"></p>
+          <ul id="calleRes" class="calles"></ul>
+        </div>
+      </div>
+      <div class="src">Mapa, calles y GPS © colaboradores de OpenStreetMap (ODbL) · Altura del terreno: Open-Meteo · Ciudad 3D © Google · Modelos: renos de soufiane oujihi (CC BY 4.0), trineo de assetfactory, cascabel de Vlad (CC BY 4.0), regalos de WillowBoxArt (CC BY 4.0).</div>
+    </section>
   </div>
 </div>
 <div class="screen" id="intro" hidden><div class="copos"></div><div class="copos c2"></div>
@@ -307,7 +455,9 @@ html,body{height:100%;margin:0;overflow:hidden;background:#07131a;color:var(--in
       <kbd>Espacio · Mayús</kbd><span>Subir · bajar</span>
       <kbd>P</kbd><span>Mapa grande: clic para marcar un sitio y te guía hasta allí</span>
       <kbd>C</kbd><span>Cambiar de cámara (persecución, primera persona, aérea)</span>
-      <kbd>R · G · M</kbd><span>Recolocar sobre la calle · calidad gráfica · sonido</span>
+      <kbd>F</kbd><span>Bajarte del trineo con el saco de regalos, y volver a subir</span>
+      <kbd>E · L</kbd><span>Lanzar un regalo · velocidad de la luz</span>
+      <kbd>R · G · M · Esc</kbd><span>Recolocar · calidad · sonido · menú de ajustes</span>
       <kbd>Ratón</kbd><span>Arrastra para mirar alrededor · rueda para acercar o alejar · doble clic para centrar</span>
       <kbd>Q · E · B</kbd><span>Mirar a la izquierda, a la derecha y hacia atrás</span>
     </div>

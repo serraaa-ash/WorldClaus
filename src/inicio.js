@@ -1,12 +1,26 @@
 // WorldClaus: pantalla de inicio. Se busca una calle de cualquier país (o una reciente) y se descarga esa zona en directo.
 import { buscarCalle, prepararCalle, RADIO } from './osm-vivo.js';
+import { iniciarPortada } from './portada.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function abrirJuego(cfg) {
   document.title = 'WorldClaus · ' + cfg.name; $('plaqueKind').textContent = cfg.region; $('mapName').textContent = cfg.region;
   $('intro1').innerHTML = cfg.p1; $('intro2').innerHTML = cfg.p2;
+  if (portada) { try { portada.parar(); } catch (e) { console.warn(e); } portada = null; }
   $('chooser').hidden = true; $('intro').hidden = false;
 }
+/* ---------- portada animada y modo de juego ---------- */
+let portada = null;
+try { portada = iniciarPortada(); } catch (e) { console.warn('Portada sin 3D', e); }
+let modo = 'libre'; try { modo = localStorage.getItem('worldclaus-modo') === 'reparto' ? 'reparto' : 'libre'; } catch (_) {}
+function ponerModo(m, ir) {
+  modo = m; try { localStorage.setItem('worldclaus-modo', m); } catch (_) {}
+  document.querySelectorAll('.modoM').forEach(b => b.classList.toggle('sel', b.dataset.modo === m));
+  $('modoTxt').textContent = m === 'reparto' ? 'Reparto de regalos (5 minutos)' : 'Libre';
+  if (ir && portada) portada.irA('#ciudad');
+}
+document.querySelectorAll('.modoM').forEach(b => b.onclick = () => ponerModo(b.dataset.modo, true));
+ponerModo(modo, false);
 /* ---------- calles recientes (las que has elegido antes, la última primero) ---------- */
 const REC = 'worldclaus-recientes', MAXREC = 15;
 function leerRecientes() { try { const a = JSON.parse(localStorage.getItem(REC) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
@@ -47,7 +61,7 @@ async function elegir(sel) {
     const { D, H0 } = await prepararCalle(sel, avisar);
     const region = (sel.provincia && sel.provincia !== sel.lugar ? sel.provincia + ' · ' : '') + sel.lugar;
     const cfg = {
-      key: 'worldclaus', live: true, name: sel.lugar, title: 'WorldClaus', region, H0, startStreet: sel.calle, pad: 0,
+      key: 'worldclaus', live: true, modo, name: sel.lugar, title: 'WorldClaus', region, H0, startStreet: sel.calle, pad: 0,
       p1: `Vuela sobre <b>${esc(sel.lugar)}</b> desde <b>${esc(sel.calle)}</b>. Las calles, los semáforos y los edificios de ${(RADIO / 1000).toLocaleString('es')} km a la redonda se acaban de descargar de OpenStreetMap, y las fachadas son las escaneadas por Google.`,
       p2: 'Vuelas con el trineo de Papá Noel y sus nueve renos por toda la ciudad, de noche y con nieve.'
     };
@@ -66,4 +80,4 @@ $('calleRec').onclick = recientes;
 $('calleQ').addEventListener('keydown', e => { if (e.key === 'Enter') buscar(); });
 
 $('bMapa').onclick = () => { location.href = location.pathname; };
-setTimeout(() => $('calleQ').focus(), 50);
+

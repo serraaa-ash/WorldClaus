@@ -10,10 +10,19 @@ import { alturaSuelo } from './osm-vivo.js';
 import { crearTrineo } from './trineo.js';
 import { montarPapaNoel } from './papanoel.js';
 import { prepararReno } from './renos.js';
+import { prepararPapaNoelPie, crearPapaNoelPie } from './papanoel-pie.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import * as TR from '3d-tiles-renderer';
 import * as TP from '3d-tiles-renderer/plugins';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
 const D=window.__MAPDATA;const CFG=window.__CFG;const PFX=CFG.key+'-';
+// ajustes del menú (se guardan en el navegador)
+const AJ_DEF={general:80,cascabeles:70,viento:60,efectos:80,video:80,sens:1,invertir:false,brillo:true,nieve:2,fov:60,fps:true,vmax:200};
+const AJ=Object.assign({},AJ_DEF);try{Object.assign(AJ,JSON.parse(localStorage.getItem('worldclaus-ajustes')||'{}'));}catch(_){}
+function guardarAjustes(){try{localStorage.setItem('worldclaus-ajustes',JSON.stringify(AJ));}catch(_){}}
 
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
 THREE.BufferGeometry.prototype.disposeBoundsTree = disposeBoundsTree;
@@ -63,7 +72,7 @@ const canvas=$('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,logarithmicDepthBuffer:true,powerPreference:'high-performance'});
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
-const scene=new THREE.Scene();
+const scene=new THREE.Scene();let composer=null;
 const camera=new THREE.PerspectiveCamera(62,1,0.3,4000);
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(window.__tiles)window.__tiles.setResolutionFromRenderer(camera,renderer);}
 addEventListener('resize',resize);
@@ -323,6 +332,7 @@ const nieve=new THREE.Points(nieveGeo,new THREE.ShaderMaterial({uniforms:nieveU,
       float d=-mv.z;gl_PointSize=clamp((0.05+fase*0.05)*uPx*600.0/d,1.0,14.0);vA=smoothstep(uCaja*0.5,uCaja*0.3,d)*smoothstep(0.3,1.5,d);}`,
   fragmentShader:`varying float vA;void main(){float r=length(gl_PointCoord-0.5);if(r>0.5)discard;gl_FragColor=vec4(0.92,0.95,1.0,smoothstep(0.5,0.1,r)*0.85*vA);}`}));
 nieve.frustumCulled=false;scene.add(nieve);
+function aplicarNieve(){nieve.visible=AJ.nieve>0;nieveGeo.setDrawRange(0,Math.round(NIEVE_N*[0,0.35,1][AJ.nieve|0]));}aplicarNieve();
 function updateNoche(dt){skyU.uT.value+=dt;nieveU.uT.value+=dt;nieveU.uCam.value.copy(camera.position);nieveU.uPx.value=renderer.getPixelRatio();updateFarolas();}
 
 /* colisiones con edificios (huellas de OSM, invisibles) */
@@ -407,21 +417,25 @@ player.y=player.gy;   // se sale desde la calle: W para arrancar y Espacio para 
 /* =========================================================
    ESTADO Y ENTRADA
    ========================================================= */
-const game={started:false,cam:0,mapOpen:false};
+const game={started:false,cam:0,mapOpen:false,pausa:false,aPie:false,secuencia:null,autopiloto:null,santaSentado:true,modo:CFG.modo||'libre'};
 function toast(title,body,info){const d=document.createElement('div');d.className='toast'+(info?' info':'');d.innerHTML=`<b>${title}</b>${body}`;$('toasts').appendChild(d);setTimeout(()=>d.remove(),info?2600:4800);
   while($('toasts').children.length>3)$('toasts').firstChild.remove();}
 const keys={};
 const enPantalla=()=>!game.started;
 addEventListener('keydown',e=>{if(e.target&&(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT'))return;keys[e.code]=true;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
-  if(e.repeat||enPantalla())return;if(e.code==='KeyC')cycleCam();if(e.code==='KeyR')resetCar();if(e.code==='KeyG')cycleQuality();if(e.code==='KeyM')toggleSound();if(e.code==='KeyP')toggleMap();if(e.code==='Escape'&&game.mapOpen)closeMap();});
+  if(e.repeat||enPantalla())return;
+  if(e.code==='Escape'){if(game.mapOpen)closeMap();else if(game.pausa)cerrarPausa();else abrirPausa();return;}
+  if(game.pausa)return;
+  if(e.code==='KeyC')cycleCam();if(e.code==='KeyR')resetCar();if(e.code==='KeyG')cycleQuality();if(e.code==='KeyM')toggleSound();if(e.code==='KeyP')toggleMap();
+  if(e.code==='KeyF')pulsarF();if(e.code==='KeyE')lanzarRegalo();if(e.code==='KeyL')velocidadLuz();});
 addEventListener('keyup',e=>{keys[e.code]=false;});addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
 const touch={L:false,R:false,G:false,B:false};
 for(const [id,k] of[['tL','L'],['tR','R'],['tG','G'],['tB','B']]){const el=$(id);const on=v=>e=>{e.preventDefault();touch[k]=v;el.classList.toggle('on',v);};
   el.addEventListener('pointerdown',on(true));el.addEventListener('pointerup',on(false));el.addEventListener('pointercancel',on(false));el.addEventListener('pointerleave',on(false));}
 function cycleCam(){game.cam=(game.cam+1)%3;toast(['Cámara de persecución','Vista en primera persona','Vista aérea'][game.cam],'',true);}
 // R: vuelve a la calle más cercana, a 40 m de altura
-function resetCar(){placeOnRoad(player.x,player.z,player.h);player.y=player.gy+40;player.vy=0;player.speed=0;toast('Recolocado','Sobre la calle más cercana.',true);}
+function resetCar(){if(game.aPie||game.secuencia){toast('Recolocar','Sube antes al trineo (F).',true);return;}placeOnRoad(player.x,player.z,player.h);player.y=player.gy+40;player.vy=0;player.speed=0;toast('Recolocado','Sobre la calle más cercana.',true);}
 for(const [id,fn] of[['bMap',()=>toggleMap()],['bCam',cycleCam],['bReset',resetCar],['bQual',()=>cycleQuality()]])$(id).onclick=()=>{fn();canvas.focus();};
 
 /* =========================================================
@@ -484,8 +498,14 @@ function drawMinimap(){const W=mm.width,H=mm.height;mg.save();mg.clearRect(0,0,W
    W/S avanzar y frenar, A/D girar, Espacio subir, Mayús bajar
    ========================================================= */
 let prevX=player.x,prevZ=player.z,groundT=0;
-const FLY={vmax:45,acc:16,climb:14,turn:1.5};
+const FLY={vmax:AJ.vmax/3.6,acc:20,climb:16,turn:1.5};
 function stepPlayer(dt){if(!game.started)return 0;
+  if(game.pausa)return player.speed;
+  if(game.aPie||game.secuencia||LUZ.activa){// sin Papá Noel a los mandos el trineo se para y se queda flotando (o viene a buscarte)
+    if(game.autopiloto)return autopiloto(dt);
+    player.speed+=clamp(-player.speed,-FLY.acc*2*dt,FLY.acc*2*dt);player.vy=lerp(player.vy,0,Math.min(1,dt*3));player.steer=lerp(player.steer,0,Math.min(1,dt*4));
+    player.bank=lerp(player.bank,0,Math.min(1,dt*3));player.pitch=lerp(player.pitch,0,Math.min(1,dt*3));
+    const fx=Math.cos(player.h),fz=Math.sin(player.h);player.x+=fx*player.speed*dt;player.z+=fz*player.speed*dt;player.y+=player.vy*dt;if(player.y<player.gy)player.y=player.gy;return player.speed;}
   const up=keys.KeyW||keys.ArrowUp||touch.G,down=keys.KeyS||keys.ArrowDown||touch.B,left=keys.KeyA||keys.ArrowLeft||touch.L,right=keys.KeyD||keys.ArrowRight||touch.R;
   const rise=keys.Space,sink=keys.ShiftLeft||keys.ShiftRight;
   const target=(up?FLY.vmax:0)-(down?FLY.vmax*0.35:0);player.speed+=clamp(target-player.speed,-FLY.acc*1.5*dt,FLY.acc*dt);
@@ -499,19 +519,31 @@ function stepPlayer(dt){if(!game.started)return 0;
 // altura de lo que hay debajo (suelo o tejado), medida unas 15 veces por segundo
 function updateGround(dt){if(!calibrated)return;groundT+=dt;if(groundT<1/15)return;groundT=0;const y=groundAt(player.x,player.z,player.y+3);if(y!==null)player.gy=y;}
 function placePlayerMesh(dt){pg.position.set(player.x,player.y,player.z);pg.rotation.set(0,Math.PI/2-player.h,0);TRINEO.grupo.rotation.set(-player.pitch,0,-player.bank);
-  const enSuelo=player.y-player.gy<0.3;TRINEO.animar(dt,enSuelo?player.speed:Math.max(player.speed,6),player.steer);}
+  TRINEO.animar(dt,player.speed,player.steer);}
 
-/* cascabeles: cada tintineo son varios parciales metálicos con un ataque muy corto y una caída suave */
-const CASC={ctx:null,sal:null,on:true,t:0};try{CASC.on=localStorage.getItem(PFX+'sonido')!=='off';}catch(_){}
-function iniciarSonido(){if(CASC.ctx)return;try{const ctx=new (window.AudioContext||window.webkitAudioContext)();const sal=ctx.createGain();sal.gain.value=CASC.on?0.5:0;
-  const filtro=ctx.createBiquadFilter();filtro.type='lowpass';filtro.frequency.value=7000;sal.connect(filtro).connect(ctx.destination);CASC.ctx=ctx;CASC.sal=sal;}catch(e){console.warn('Sin sonido',e);}}
-function tintineo(fuerza){const ctx=CASC.ctx;if(!ctx)return;const t0=ctx.currentTime+Math.random()*0.02,f0=1900+Math.random()*900;
-  const pan=ctx.createStereoPanner?ctx.createStereoPanner():null;if(pan){pan.pan.value=(Math.random()-0.5)*1.2;pan.connect(CASC.sal);}
-  for(const [r,a,dur] of[[1,1,0.32],[2.76,0.5,0.2],[5.4,0.25,0.12],[8.9,0.12,0.07]]){if(f0*r>16000)continue;const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=f0*r*(1+(Math.random()-0.5)*0.01);
-    g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(0.05*a*fuerza,t0+0.003);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);o.connect(g).connect(pan||CASC.sal);o.start(t0);o.stop(t0+dur+0.05);}}
-function updateCascabeles(dt,vel){if(!CASC.ctx||!CASC.on||!game.started)return;const ritmo=2.5+Math.min(10,Math.abs(vel)*0.18);   // tintineos por segundo
-  CASC.t+=dt*ritmo;while(CASC.t>1){CASC.t-=1+Math.random()*0.4;tintineo(0.45+Math.random()*0.55);}}
-function toggleSound(){CASC.on=!CASC.on;try{localStorage.setItem(PFX+'sonido',CASC.on?'on':'off');}catch(_){}if(CASC.sal)CASC.sal.gain.value=CASC.on?0.5:0;toast(CASC.on?'Sonido activado':'Sonido desactivado','',true);}
+/* sonido: cascabeles y viento (los archivos que pasó Antonio, en bucle). Solo suenan cuando el trineo se mueve */
+const AUD={ctx:null,sal:null,on:true,b:{},n:{},fx:null};try{AUD.on=localStorage.getItem(PFX+'sonido')!=='off';}catch(_){}
+function volGeneral(){return AUD.on?AJ.general/100:0;}
+function iniciarSonido(){if(AUD.ctx)return;try{const ctx=new (window.AudioContext||window.webkitAudioContext)();AUD.ctx=ctx;
+  AUD.sal=ctx.createGain();AUD.sal.gain.value=volGeneral();AUD.sal.connect(ctx.destination);AUD.fx=ctx.createGain();AUD.fx.gain.value=AJ.efectos/100;AUD.fx.connect(AUD.sal);
+  for(const n of['cascabeles','viento']){const g=ctx.createGain();g.gain.value=0;g.connect(AUD.sal);AUD.n[n]=g;
+    fetch(import.meta.env.BASE_URL+'sonidos/'+n+'.mp3').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(buf=>{const src=ctx.createBufferSource();src.buffer=buf;src.loop=true;src.loopStart=0.06;src.loopEnd=buf.duration-0.06;src.connect(g);src.start(0,Math.random()*buf.duration*0.5);AUD.b[n]=src;}).catch(e=>console.warn('Sin sonido '+n,e));}
+  }catch(e){console.warn('Sin sonido',e);}}
+function updateSonido(dt,vel){if(!AUD.ctx)return;const t=AUD.ctx.currentTime;
+  const v=game.started&&!game.pausa?Math.abs(vel):0,mov=clamp((v-0.4)/6,0,1),alt=clamp((player.y-player.gy)/120,0,1);
+  const vc=mov*(0.55+0.45*clamp(v/30,0,1))*AJ.cascabeles/100,vv=(Math.pow(clamp(v/FLY.vmax,0,1),1.3)*0.9+alt*0.1*mov)*AJ.viento/100;
+  AUD.n.cascabeles&&AUD.n.cascabeles.gain.setTargetAtTime(vc,t,0.15);AUD.n.viento&&AUD.n.viento.gain.setTargetAtTime(vv,t,0.3);
+  if(AUD.b.cascabeles)AUD.b.cascabeles.playbackRate.setTargetAtTime(0.9+clamp(v/40,0,1)*0.25,t,0.3);if(AUD.b.viento)AUD.b.viento.playbackRate.setTargetAtTime(0.85+clamp(v/FLY.vmax,0,1)*0.35,t,0.4);
+  AUD.sal.gain.setTargetAtTime(volGeneral(),t,0.05);AUD.fx.gain.setTargetAtTime(AJ.efectos/100,t,0.05);}
+// efectos sintetizados: entrega de regalo, lanzar, saltar
+function sonar(tipo){const ctx=AUD.ctx;if(!ctx)return;const t0=ctx.currentTime;
+  const nota=(f,t,d,v,forma)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type=forma||'sine';o.frequency.value=f;g.gain.setValueAtTime(0,t0+t);g.gain.linearRampToValueAtTime(v,t0+t+0.01);g.gain.exponentialRampToValueAtTime(0.0001,t0+t+d);o.connect(g).connect(AUD.fx);o.start(t0+t);o.stop(t0+t+d+0.05);};
+  if(tipo==='entrega'){[784,988,1175,1568].forEach((f,i)=>{nota(f,i*0.08,0.6,0.18);nota(f*2,i*0.08,0.3,0.05);});}
+  else if(tipo==='lanzar'){const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.setValueAtTime(300,t0);o.frequency.exponentialRampToValueAtTime(900,t0+0.25);g.gain.setValueAtTime(0.12,t0);g.gain.exponentialRampToValueAtTime(0.0001,t0+0.3);o.connect(g).connect(AUD.fx);o.start(t0);o.stop(t0+0.35);}
+  else if(tipo==='salto'){nota(520,0,0.15,0.08,'triangle');nota(780,0.05,0.2,0.06,'triangle');}
+  else if(tipo==='fin'){[523,659,784,1047].forEach((f,i)=>nota(f,i*0.15,0.9,0.16));}
+  else if(tipo==='tic'){nota(1400,0,0.06,0.08,'square');}}
+function toggleSound(){AUD.on=!AUD.on;try{localStorage.setItem(PFX+'sonido',AUD.on?'on':'off');}catch(_){}toast(AUD.on?'Sonido activado':'Sonido desactivado','',true);}
 
 /* letrero de la calle */
 let plaqT=0;
@@ -536,40 +568,45 @@ const camPos=new THREE.Vector3(),camLook=new THREE.Vector3();let camInit=false,i
 const look={yaw:0,pitch:0,zoom:0,drag:false,lx:0,ly:0,idle:9};
 const AER0={yaw:0,pitch:1.05,dist:90},aer={...AER0,base:null};
 canvas.addEventListener('pointerdown',e=>{if(!game.started)return;look.drag=true;look.lx=e.clientX;look.ly=e.clientY;look.idle=0;try{canvas.setPointerCapture(e.pointerId);}catch(_){}});
-canvas.addEventListener('pointermove',e=>{if(!look.drag)return;const dx=e.clientX-look.lx,dy=e.clientY-look.ly;look.lx=e.clientX;look.ly=e.clientY;
+canvas.addEventListener('pointermove',e=>{if(!look.drag)return;const dx=(e.clientX-look.lx)*AJ.sens,dy=(e.clientY-look.ly)*AJ.sens*(AJ.invertir?-1:1);look.lx=e.clientX;look.ly=e.clientY;
   if(game.cam===2){aer.yaw-=dx*0.006;aer.pitch=clamp(aer.pitch+dy*0.004,0.3,1.53);}else{look.yaw-=dx*0.0065;look.pitch=clamp(look.pitch+dy*0.0045,-0.9,1.2);}look.idle=0;});
 const endDrag=()=>{look.drag=false;look.idle=0;};canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(game.cam===2)aer.dist=clamp(aer.dist*Math.exp(e.deltaY*0.0012),15,900);else look.zoom=clamp(look.zoom+e.deltaY*0.006,-4,25);},{passive:false});
 canvas.addEventListener('dblclick',()=>{look.yaw=0;look.pitch=0;look.zoom=0;Object.assign(aer,AER0);});
 const camRig={yaw:0,yv:0,f:1};const _Y=new THREE.Vector3(0,1,0);
-function updateCamera(dt,fs){const fx=Math.cos(player.h),fz=Math.sin(player.h);let px,py,pz,lx,ly,lz;const y0=player.y;
+// a quién sigue la cámara: al trineo o a Papá Noel cuando va a pie (o se está bajando)
+const _fo={x:0,y:0,z:0,h:0,gy:0},_fv=new THREE.Vector3(),_fd=new THREE.Vector3();
+function foco(){if((game.aPie||game.secuencia&&!game.secuencia.frenar)&&PNPIE){PNPIE.grupo.updateWorldMatrix(true,false);PNPIE.grupo.getWorldPosition(_fv);
+    if(game.aPie){_fo.h=PIE.h;_fo.gy=PIE.gy;}else{_fo.h=player.h;_fo.gy=player.gy;}_fo.x=_fv.x;_fo.y=_fv.y;_fo.z=_fv.z;return _fo;}
+  _fo.x=player.x;_fo.y=player.y;_fo.z=player.z;_fo.h=player.h;_fo.gy=player.gy;return _fo;}
+function updateCamera(dt,fs){const P=foco(),aPie=game.aPie||(game.secuencia&&!game.secuencia.frenar);const fx=Math.cos(P.h),fz=Math.sin(P.h);let px,py,pz,lx,ly,lz;const y0=P.y;
   look.idle+=dt;const held=keys.KeyQ||keys.KeyE||keys.KeyB;
   if(!look.drag&&!held&&look.idle>1.6&&game.cam!==2){const k=Math.min(1,dt*(Math.abs(fs)>2?2.0:0.5));look.yaw=lerp(look.yaw,0,k);look.pitch=lerp(look.pitch,0,k);}
   let yawUse=look.yaw;if(keys.KeyQ)yawUse=Math.PI*0.5;if(keys.KeyE)yawUse=-Math.PI*0.5;if(keys.KeyB)yawUse=Math.PI;
-  if(!game.started){introA+=dt*0.08;const r=30;px=player.x+Math.cos(introA)*r;pz=player.z+Math.sin(introA)*r;py=y0+10;lx=player.x;ly=y0;lz=player.z;}
-  else if(game.cam===0){const e=angDiff(camRig.yaw,player.h+yawUse);
+  if(!game.started){introA+=dt*0.08;const r=30;px=P.x+Math.cos(introA)*r;pz=P.z+Math.sin(introA)*r;py=y0+10;lx=P.x;ly=y0;lz=P.z;}
+  else if(game.cam===0){const e=angDiff(camRig.yaw,P.h+yawUse);
     if(look.drag||held){camRig.yaw+=e*Math.min(1,dt*12);camRig.yv=0;}else{const K=3.2;camRig.yv+=(K*K*e-2*K*camRig.yv)*dt;camRig.yv=clamp(camRig.yv,-3,3);camRig.yaw+=camRig.yv*dt;}
-    const dist=12+look.zoom+clamp(Math.abs(fs)-15,0,60)*0.04,pa=0.24+look.pitch,a=camRig.yaw+Math.PI;
-    px=player.x+Math.cos(a)*dist*Math.cos(pa);pz=player.z+Math.sin(a)*dist*Math.cos(pa);py=y0+2.2+Math.sin(pa)*dist;
-    lx=player.x+Math.cos(camRig.yaw)*5;ly=y0+1.4;lz=player.z+Math.sin(camRig.yaw)*5;}   // mira hacia los renos
-  else if(game.cam===1){pg.updateMatrixWorld(true);const o=TRINEO.ojos.clone();TRINEO.grupo.localToWorld(o);px=o.x;py=o.y;pz=o.z;const a=player.h+yawUse,pp=-0.08-look.pitch*0.7;lx=px+Math.cos(a)*Math.cos(pp)*20;lz=pz+Math.sin(a)*Math.cos(pp)*20;ly=py+Math.sin(pp)*20;}
-  else{if(aer.base===null)aer.base=player.h;aer.base+=angDiff(aer.base,player.h)*Math.min(1,dt*0.6);
-    const dist=aer.dist,pa=aer.pitch,a=aer.base+Math.PI+aer.yaw,ah=Math.min(8,dist*0.08);px=player.x+Math.cos(a)*dist*Math.cos(pa);pz=player.z+Math.sin(a)*dist*Math.cos(pa);py=y0+Math.sin(pa)*dist;lx=player.x+fx*ah;ly=y0;lz=player.z+fz*ah;}
+    const dist=(aPie?5.5:12)+look.zoom+(aPie?0:clamp(Math.abs(fs)-15,0,60)*0.04),pa=(aPie?0.28:0.24)+look.pitch,a=camRig.yaw+Math.PI;
+    px=P.x+Math.cos(a)*dist*Math.cos(pa);pz=P.z+Math.sin(a)*dist*Math.cos(pa);py=y0+2.2+Math.sin(pa)*dist;
+    lx=P.x+Math.cos(camRig.yaw)*(aPie?1.5:5);ly=y0+(aPie?1.3:1.4);lz=P.z+Math.sin(camRig.yaw)*(aPie?1.5:5);}   // mira hacia los renos
+  else if(game.cam===1){let o;if(aPie&&PNPIE){o=new THREE.Vector3();PNPIE.huesos.cabeza.getWorldPosition(o);o.y+=0.12;o.x+=Math.cos(P.h)*0.25;o.z+=Math.sin(P.h)*0.25;}else{pg.updateMatrixWorld(true);o=TRINEO.ojos.clone();TRINEO.grupo.localToWorld(o);}px=o.x;py=o.y;pz=o.z;const a=P.h+yawUse,pp=-0.08-look.pitch*0.7;lx=px+Math.cos(a)*Math.cos(pp)*20;lz=pz+Math.sin(a)*Math.cos(pp)*20;ly=py+Math.sin(pp)*20;}
+  else{if(aer.base===null)aer.base=P.h;aer.base+=angDiff(aer.base,P.h)*Math.min(1,dt*0.6);
+    const dist=aer.dist,pa=aer.pitch,a=aer.base+Math.PI+aer.yaw,ah=Math.min(8,dist*0.08);px=P.x+Math.cos(a)*dist*Math.cos(pa);pz=P.z+Math.sin(a)*dist*Math.cos(pa);py=y0+Math.sin(pa)*dist;lx=P.x+fx*ah;ly=y0;lz=P.z+fz*ah;}
   const k=game.started&&game.cam!==2?1:Math.min(1,dt*(game.started?(look.drag?14:6):2));
   if(!camInit){camPos.set(px,py,pz);camLook.set(lx,ly,lz);camInit=true;}
   camPos.x=lerp(camPos.x,px,k);camPos.y=lerp(camPos.y,py,k);camPos.z=lerp(camPos.z,pz,k);const kl=game.started&&game.cam===0?Math.min(1,dt*14):Math.min(1,k*1.6);camLook.x=lerp(camLook.x,lx,kl);camLook.y=lerp(camLook.y,ly,kl);camLook.z=lerp(camLook.z,lz,kl);
-  if(game.started&&camPos.y<player.gy+0.6)camPos.y=player.gy+0.6;
-  {const qf=QUAL[qi].far,wf=game.started?Math.max(qf,(game.cam===2?aer.dist:player.y-player.gy)*8+1500):qf;if(camera.far!==wf){camera.far=wf;camera.updateProjectionMatrix();scene.fog.far=wf*0.95;scene.fog.near=wf*(wf>qf?0.75:0.55);}}
-  TRINEO.verPapaNoel(!(game.cam===1&&game.started));{const nr=game.cam===1&&game.started?0.05:0.3;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix();}}   // desde los ojos de Papá Noel no se le ve a él
+  if(game.started&&camPos.y<P.gy+0.6)camPos.y=P.gy+0.6;
+  {const qf=QUAL[qi].far,wf=game.started?Math.max(qf,(game.cam===2?aer.dist:P.y-P.gy)*8+1500):qf;if(camera.far!==wf){camera.far=wf;camera.updateProjectionMatrix();scene.fog.far=wf*0.95;scene.fog.near=wf*(wf>qf?0.75:0.55);}}
+  TRINEO.verPapaNoel(game.santaSentado&&!(game.cam===1&&game.started&&!game.aPie&&!game.secuencia));if(PNPIE)PNPIE.grupo.children[0].visible=!(game.cam===1&&aPie);{const nr=game.cam===1&&game.started?0.05:0.3;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix();}}   // desde los ojos de Papá Noel no se le ve a él
   camera.position.copy(camPos);camera.up.copy(_Y);camera.lookAt(camLook);
-  const fov=60+(game.cam!==2?clamp(Math.abs(fs)-12,0,40)*0.12:0);if(Math.abs(camera.fov-fov)>0.05){camera.fov=lerp(camera.fov,fov,Math.min(1,dt*3));camera.updateProjectionMatrix();}
+  const fov=AJ.fov+(game.cam!==2&&!game.aPie?clamp(Math.abs(fs)-12,0,45)*0.16:0);if(Math.abs(camera.fov-fov)>0.05){camera.fov=lerp(camera.fov,fov,Math.min(1,dt*3));camera.updateProjectionMatrix();}
   sky.position.copy(camera.position);}
 
 /* calidad: resolución, detalle del modelo de Google y distancia */
 const QUAL=[{name:'Baja',pr:0.75,err:20,far:1500},{name:'Media',pr:1,err:8,far:3000},{name:'Alta',pr:1.25,err:4,far:5000},{name:'Ultra',pr:1.5,err:1.5,far:5000}];
 let qi=isTouch?0:1;try{const v=localStorage.getItem(PFX+'g-calidad');if(v!==null&&!isNaN(+v))qi=clamp(+v,0,QUAL.length-1);}catch(_){}
 let dyn=1;
-function setPR(){renderer.setPixelRatio(Math.min(devicePixelRatio,QUAL[qi].pr)*dyn);resize();}
+function setPR(){renderer.setPixelRatio(Math.min(devicePixelRatio,QUAL[qi].pr)*dyn);resize();if(composer)tamComposer();}
 function applyQuality(){const q=QUAL[qi];setPR();camera.far=q.far;camera.updateProjectionMatrix();scene.fog.far=q.far*0.95;scene.fog.near=q.far*0.55;if(tiles)tiles.errorTarget=q.err;$('bQual').firstChild.textContent='Calidad '+q.name.toLowerCase();}
 function cycleQuality(){qi=(qi+1)%QUAL.length;dyn=1;try{localStorage.setItem(PFX+'g-calidad',String(qi));}catch(_){}applyQuality();toast('Calidad '+QUAL[qi].name.toLowerCase(),'',true);}
 applyQuality();
@@ -648,12 +685,12 @@ async function rutaLejana(m){if(osrmBusy||(BM.osrmFor===m&&performance.now()-osr
   catch(e){if(BM.dest===m&&!BM.route)toast('Sin ruta','No encuentro un camino por carretera hasta esa marca.',true);}
   finally{osrmBusy=false;if(BM.dest&&BM.dest!==m&&!BM.route)rutaLejana(BM.dest);}}
 // teletransporte a la marca elegida: el suelo se vuelve a medir cuando llega la ciudad de allí
-function teleport(x,z){player.x=x;player.z=z;prevX=x;prevZ=z;player.vx=player.vz=0;player.speed=0;player.vy=0;
+function teleport(x,z,silencio){player.x=x;player.z=z;prevX=x;prevZ=z;player.vx=player.vz=0;player.speed=0;player.vy=0;
   // el plano del juego es tangente a la Tierra en el punto de salida: lejos, el suelo queda muy por debajo (d²/2R). Se estima y luego se mide
   const d=Math.hypot(x,z);player.gy=player.gyT=-(d*d)/(2*6371000);player.slope=player.slopeT=0;
   const y=groundAt(x,z,player.gy+3000,9000);if(y!==null)player.gy=player.gyT=y;player.snapPending=true;player.snapT=0;player.snapN=0;
   const [la,lo]=local2ll(x,z);alturaSuelo(la,lo).then(h=>{if(player.snapPending&&!player.snapHit){player.gy=player.gyT=-(d*d)/(2*6371000)+(h-H0);player.y=player.gy+40;}});
-  player.y=player.gy+40;setDest(null);closeMap();toast('Teletransporte','Ya estás en la marca. La ciudad de allí tarda unos segundos en cargar.',true);}
+  player.y=player.gy+40;setDest(null);if(game.mapOpen)closeMap();if(!silencio)toast('Teletransporte','Ya estás en la marca. La ciudad de allí tarda unos segundos en cargar.',true);}
 function updateSnap(dt){if(!player.snapPending||!tiles)return;player.snapT+=dt;player.snapN=(player.snapN||0)+1;if(player.snapN%10)return;
   const y=groundAt(player.x,player.z,player.gy+3000,9000);if(y!==null){player.snapHit=true;if(Math.abs(y-player.gy)>0.5){player.gy=player.gyT=y;player.y=y+40;}const st=tiles.stats||{};if(!(st.downloading>0||st.parsing>0||st.queued>0)||player.snapT>40){player.snapPending=false;player.snapHit=false;}}
   else if(player.snapT>60){player.snapPending=false;}}
@@ -683,17 +720,223 @@ function updateGuide(dt){$('bmGo').hidden=!BM.dest;if(game.mapOpen){drawBigMap()
   $('dest').hidden=false;$('destTxt').textContent=fmtDist(routeLen());}
 if(BM.markers.length)setTimeout(()=>{},0);
 
+
+/* =========================================================
+   PAPÁ NOEL A PIE: se baja del trineo con el saco, anda, salta, vuela con magia y vuelve a subir
+   ========================================================= */
+let PNPIE=null;
+const PIE={x:0,z:0,y:0,h:0,vy:0,vel:0,gy:0,aire:false,giro:0,flota:false};
+const SACO={enMano:false,padre:null,soltando:0};
+setTimeout(()=>modelLoader().load(import.meta.env.BASE_URL+'modelos/papanoel-de-pie.glb',gl=>{PNPIE=crearPapaNoelPie(prepararPapaNoelPie(gl.scene));PNPIE.grupo.visible=false;scene.add(PNPIE.grupo);},undefined,e=>console.warn('No se pudo cargar a Papá Noel de pie',e)),2500);
+const ss01=(a,b,t)=>{const k=clamp((t-a)/(b-a),0,1);return k*k*(3-2*k);};
+const _p1=new THREE.Vector3(),_p2=new THREE.Vector3(),_q1=new THREE.Quaternion(),_q2=new THREE.Quaternion(),_q3=new THREE.Quaternion(),_s1=new THREE.Vector3(),_e1=new THREE.Euler();
+const ASIENTO=[0,1.3,0.16],DETRAS=[0,1.3,-0.3],SALIDA=[0.36,1.3,-0.3];
+// el saco cuelga de la mano, inclinado hacia la espalda y balanceándose al andar
+function colgarSaco(dt){const sa=TRINEO.saco;if(!sa)return;
+  if(SACO.enMano){sa.position.lerp(_p1.set(0,0,0),Math.min(1,dt*7));const pa=sa.parent;pa.updateWorldMatrix(true,false);pa.matrixWorld.decompose(_p2,_q1,_s1);
+    PNPIE.grupo.getWorldQuaternion(_q2);const sw=Math.sin(simT*5.2)*0.08*clamp(Math.abs(PIE.vel)/3,0,1);_q2.multiply(_q3.setFromEuler(_e1.set(0.6+sw,0,sw*0.6)));
+    sa.quaternion.slerp(_q1.invert().multiply(_q2),Math.min(1,dt*8));sa.scale.setScalar(TRINEO.sacoSitio.esc/_s1.x);}
+  else if(SACO.soltando>0){SACO.soltando-=dt;const k=Math.min(1,dt*6);sa.position.lerp(TRINEO.sacoSitio.pos,k);sa.quaternion.slerp(_q1.identity(),k);sa.scale.lerp(_s1.setScalar(TRINEO.sacoSitio.esc),k);}}
+function cogerSaco(){const sa=TRINEO.saco;if(!sa||SACO.enMano)return;SACO.padre=SACO.padre||sa.parent;PNPIE.agarre.attach(sa);SACO.enMano=true;}
+function dejarSaco(){const sa=TRINEO.saco;if(!sa||!SACO.enMano)return;SACO.padre.attach(sa);SACO.enMano=false;SACO.soltando=1.2;}
+// F: bajarse o subirse
+function pulsarF(){if(!game.started||game.pausa||game.secuencia||LUZ.activa)return;
+  if(!PNPIE||!TRINEO.saco){toast('Un momento','Papá Noel se está preparando para bajar…',true);return;}
+  if(!game.aPie){game.secuencia={tipo:'bajar',t:0,frenar:true};if(Math.abs(player.speed)>2)toast('Frenando','Papá Noel se baja en cuanto pare el trineo.',true);return;}
+  const d=Math.hypot(player.x-PIE.x,player.z-PIE.z);
+  if(d<4&&Math.abs(player.y-PIE.y)<1.6)empezarSubir();
+  else{game.autopiloto={};toast('¡Trineo!','Los renos vienen a buscarte.',true);}}
+function empezarSubir(){game.autopiloto=null;pg.updateMatrixWorld(true);TRINEO.grupo.attach(PNPIE.grupo);const g=PNPIE.grupo;
+  game.secuencia={tipo:'subir',t:0,p0:g.position.clone(),y0:g.rotation.y};}
+// los renos vuelan solos hasta Papá Noel y aterrizan con él a la izquierda del trineo
+function autopiloto(dt){const lx=Math.sin(PIE.h),lz=-Math.cos(PIE.h);const tx=PIE.x-2.4*lx,tz=PIE.z-2.4*lz;
+  const dx=tx-player.x,dz=tz-player.z,d=Math.hypot(dx,dz);
+  const v=Math.min(FLY.vmax*0.7,2+d*0.9);const hd=d>3?Math.atan2(dz,dx):PIE.h;const e=angDiff(player.h,hd);
+  player.steer=lerp(player.steer,clamp(e*2,-1,1),Math.min(1,dt*4));player.h+=clamp(e,-2.2*dt,2.2*dt);
+  const ty=d>35?Math.max(player.gy+14,PIE.y+14):PIE.y;player.vy=clamp((ty-player.y)*1.5,-12,12);player.y+=player.vy*dt;if(player.y<player.gy)player.y=player.gy;
+  const st=Math.min(d,v*dt);player.x+=dx/(d||1)*st;player.z+=dz/(d||1)*st;player.speed=d>1?v:0;player.pitch=lerp(player.pitch,clamp(player.vy*0.02,-0.2,0.2),Math.min(1,dt*3));player.bank=lerp(player.bank,player.steer*0.25,Math.min(1,dt*3));
+  if(d<0.5&&Math.abs(player.y-PIE.y)<0.4&&Math.abs(angDiff(player.h,PIE.h))<0.1){player.speed=0;player.vy=0;player.h=PIE.h;empezarSubir();}
+  return player.speed;}
+function ponerLocal(p,yaw){PNPIE.grupo.position.set(p[0],p[1],p[2]);PNPIE.grupo.rotation.set(0,yaw,0);}
+const mezcla=(a,b,k)=>[lerp(a[0],b[0],k),lerp(a[1],b[1],k),lerp(a[2],b[2],k)];
+function updateSecuencia(dt){const S=game.secuencia;if(!S||game.pausa||!PNPIE)return;const g=PNPIE.grupo;
+  if(S.tipo==='bajar'){
+    if(S.frenar){if(Math.abs(player.speed)>1)return;S.frenar=false;game.santaSentado=false;TRINEO.grupo.add(g);g.visible=true;ponerLocal(ASIENTO,0);}
+    S.t+=dt;const t=S.t;const alt=player.y-player.gy;
+    let pos=ASIENTO,yaw=0;const e={vel:0,agache:0,alcance:0,carga:SACO.enMano?1:0,aire:0};
+    e.agache=1-ss01(0,0.5,t);
+    if(t>0.5){const k=ss01(0.5,1.05,t);pos=mezcla(ASIENTO,DETRAS,k);yaw=k*Math.PI;e.vel=t<1.05?1.2:0;}
+    if(t>1.1){e.agache=ss01(1.1,1.6,t)*(1-ss01(1.65,2.3,t));e.alcance=e.agache;if(t>=1.6&&!SACO.enMano)cogerSaco();e.carga=ss01(1.65,2.3,t);}
+    if(t>2.3){yaw=Math.PI-ss01(2.3,2.6,t)*Math.PI/2;pos=mezcla(DETRAS,SALIDA,ss01(2.3,2.6,t));e.vel=t<2.6?1:0;}
+    if(t>2.6){if(!S.salto){S.salto=true;sonar('salto');S.alto=alt<3;S.fin=S.alto?[2.2,(player.gy-player.y),-0.3]:[2.1,0.7,-0.3];S.dur=S.alto?0.7:0.45;}
+      const k=clamp((t-2.6)/S.dur,0,1);const p=mezcla(SALIDA,S.fin,k);p[1]+=Math.sin(k*Math.PI)*0.9;pos=p;yaw=Math.PI/2;e.aire=k<1?1:0;
+      if(k>=1){// ya está fuera: pasa a ser libre en el mundo
+        g.updateWorldMatrix(true,false);g.getWorldPosition(_p1);const fw=g.getWorldDirection(_p2);scene.attach(g);
+        PIE.x=_p1.x;PIE.z=_p1.z;PIE.y=_p1.y;PIE.h=Math.atan2(fw.z,fw.x);PIE.vy=S.alto?0:-2;PIE.vel=0;PIE.aire=!S.alto;PIE.gy=S.alto?_p1.y:player.gy;
+        game.secuencia=null;game.aPie=true;camInit=false;
+        toast('¡Con el saco!','Anda con W A S D, Mayús para correr, Espacio para saltar (mantén en el aire para volar con magia). E deja un regalo, F llama al trineo.',true);return;}}
+    ponerLocal(pos,yaw);PNPIE.animar(dt,e);return;}
+  if(S.tipo==='subir'){S.t+=dt;const t=S.t;const e={vel:0,agache:0,alcance:0,carga:1,aire:0};let pos=[S.p0.x,S.p0.y,S.p0.z],yaw=S.y0;
+    const haciaSalida=Math.atan2(SALIDA[0]-S.p0.x,SALIDA[2]-S.p0.z);
+    yaw=S.y0+angDiff(S.y0,haciaSalida)*ss01(0,0.3,t);
+    if(t>0.3){if(!S.salto){S.salto=true;sonar('salto');}const k=ss01(0.3,1.0,t);pos=mezcla(pos,SALIDA,k);pos[1]+=Math.sin(k*Math.PI)*0.8;e.aire=t<1.0?1:0;}
+    if(t>1.0){yaw=haciaSalida+angDiff(haciaSalida,Math.PI)*ss01(1.0,1.3,t);pos=mezcla(SALIDA,DETRAS,ss01(1.0,1.3,t));e.vel=t<1.3?1:0;}
+    if(t>1.3){e.carga=1-ss01(1.3,1.9,t);e.agache=ss01(1.4,1.9,t)*(1-ss01(1.95,2.4,t));e.alcance=e.agache;if(t>=1.9&&SACO.enMano)dejarSaco();}
+    if(t>2.4){const k=ss01(2.4,2.9,t);yaw=Math.PI*(1-k);pos=mezcla(DETRAS,ASIENTO,k);e.vel=t<2.9?1.2:0;}
+    if(t>2.9){e.agache=ss01(2.9,3.3,t)*0.9;}
+    if(t>3.3){g.visible=false;scene.attach(g);game.santaSentado=true;game.aPie=false;game.secuencia=null;camInit=false;toast('¡Al trineo!','W para avanzar, Espacio para subir.',true);return;}
+    ponerLocal(pos,yaw);PNPIE.animar(dt,e);}}
+function updatePie(dt){if(!PNPIE)return;colgarSaco(dt);if(!game.aPie||game.secuencia)return;
+  if(!game.pausa){
+    const up=keys.KeyW||keys.ArrowUp||touch.G,down=keys.KeyS||keys.ArrowDown||touch.B,left=keys.KeyA||keys.ArrowLeft||touch.L,right=keys.KeyD||keys.ArrowRight||touch.R;
+    const corre=keys.ShiftLeft||keys.ShiftRight;const vmax=PIE.aire?7:(corre?8.5:3.4);
+    PIE.vel+=clamp((up?vmax:0)-(down?2.2:0)-PIE.vel,-16*dt,9*dt);
+    const st=(right?1:0)-(left?1:0);PIE.h+=st*2.6*dt;PIE.giro=lerp(PIE.giro,st,Math.min(1,dt*6));
+    const nx=PIE.x+Math.cos(PIE.h)*PIE.vel*dt,nz=PIE.z+Math.sin(PIE.h)*PIE.vel*dt;
+    const top=calibrated?groundAt(nx,nz,PIE.y+80,300):null;
+    if(top!==null&&top>PIE.y+0.75){PIE.vel*=0.2;}   // una pared: hay que saltar o volar
+    else{PIE.x=nx;PIE.z=nz;if(top!==null)PIE.gy=top;}
+    if(keys.Space&&!PIE.aire){PIE.vy=7.5;PIE.aire=true;sonar('salto');}
+    PIE.flota=keys.Space&&PIE.aire&&PIE.vy<6&&PIE.y<PIE.gy+90;
+    if(PIE.aire){if(PIE.flota)PIE.vy=lerp(PIE.vy,5.5,Math.min(1,dt*3));else PIE.vy-=20*dt;const term=(keys.ShiftLeft||keys.ShiftRight)?-26:-10;if(PIE.vy<term)PIE.vy=term;}
+    PIE.y+=PIE.vy*dt;
+    if(PIE.y<=PIE.gy){PIE.y=PIE.gy;if(PIE.aire&&PIE.vy<-8)toast('¡Aterrizaje!','',true);PIE.vy=0;PIE.aire=false;}
+    else if(!PIE.aire){if(PIE.y-PIE.gy<0.6)PIE.y=PIE.gy;else{PIE.aire=true;PIE.vy=0;}}
+    if(PIE.flota)chispas(PNPIE.grupo.position,3,0xffe08a,1.2);}
+  PNPIE.grupo.position.set(PIE.x,PIE.y,PIE.z);PNPIE.grupo.rotation.set(0,Math.PI/2-PIE.h,0);
+  PNPIE.animar(dt,{vel:PIE.aire?0:PIE.vel,aire:PIE.aire,giro:PIE.giro,carga:SACO.enMano?1:0});}
+
+/* ---------- chispas: estela de los regalos, magia al volar y fuegos al entregar ---------- */
+const CH_N=1500;const chGeo=new THREE.BufferGeometry();const chP=new Float32Array(CH_N*3),chC=new Float32Array(CH_N*3),chV=new Float32Array(CH_N*3),chT=new Float32Array(CH_N);let chI=0;
+chGeo.setAttribute('position',new THREE.BufferAttribute(chP,3));chGeo.setAttribute('color',new THREE.BufferAttribute(chC,3));
+const chMat=new THREE.PointsMaterial({size:0.35,vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,map:haloTex,toneMapped:false});
+const chPts=new THREE.Points(chGeo,chMat);chPts.frustumCulled=false;scene.add(chPts);for(let i=0;i<CH_N;i++)chP[3*i+1]=-1e6;
+const _cc=new THREE.Color();
+function chispas(p,n,col,vel){_cc.setHex(col);for(let k=0;k<n;k++){const i=chI;chI=(chI+1)%CH_N;chP[3*i]=p.x+(Math.random()-0.5)*0.5;chP[3*i+1]=p.y+Math.random()*0.5;chP[3*i+2]=p.z+(Math.random()-0.5)*0.5;
+  chV[3*i]=(Math.random()-0.5)*vel;chV[3*i+1]=(Math.random()-0.2)*vel;chV[3*i+2]=(Math.random()-0.5)*vel;chT[i]=1;const b=1.5+Math.random();chC[3*i]=_cc.r*b;chC[3*i+1]=_cc.g*b;chC[3*i+2]=_cc.b*b;}}
+function updateChispas(dt){for(let i=0;i<CH_N;i++){if(chT[i]<=0)continue;chT[i]-=dt*0.9;if(chT[i]<=0){chP[3*i+1]=-1e6;continue;}chV[3*i+1]-=dt*1.5;chP[3*i]+=chV[3*i]*dt;chP[3*i+1]+=chV[3*i+1]*dt;chP[3*i+2]+=chV[3*i+2]*dt;const f=Math.min(1,chT[i]*2)*0.985;chC[3*i]*=f>0.98?1:0.985;chC[3*i+1]*=f>0.98?1:0.985;chC[3*i+2]*=f>0.98?1:0.985;}
+  chGeo.attributes.position.needsUpdate=true;chGeo.attributes.color.needsUpdate=true;}
+
+/* ---------- regalos: E lanza uno (desde el trineo o desde el saco) ---------- */
+const VOLANDO=[];let regaloT=0;
+function nuevoRegalo(){const pl=TRINEO.plantillasRegalo;let m;if(pl&&pl.length){m=pl[Math.floor(Math.random()*pl.length)].clone();m.scale.setScalar(0.55);}
+  else{m=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.3,0.35),new THREE.MeshStandardMaterial({color:'#c3171f',roughness:0.5}));}
+  const g=new THREE.Group();g.add(m);g.traverse(o=>{if(o.isMesh)o.castShadow=true;});scene.add(g);return g;}
+function lanzarRegalo(){if(!game.started||game.pausa||game.secuencia||LUZ.activa||regaloT>0)return;regaloT=0.35;
+  const desde=new THREE.Vector3();if(game.aPie&&PNPIE){PNPIE.grupo.getWorldPosition(desde);desde.y+=1.7;}else if(TRINEO.saco){TRINEO.saco.getWorldPosition(desde);}else desde.set(player.x,player.y+2,player.z);
+  const ob=REP.activo?objetivoCerca():null;let hasta;
+  if(ob)hasta=new THREE.Vector3(ob.cx,(ob.techo??player.gy+6)+0.3,ob.cz);
+  else{const a=game.aPie?PIE:player;const h=a.h;const gy=game.aPie?PIE.gy:player.gy;hasta=new THREE.Vector3(a.x+Math.cos(h)*10,gy+0.2,a.z+Math.sin(h)*10);}
+  const d=desde.distanceTo(hasta),T=clamp(d/16,0.6,1.8);VOLANDO.push({g:nuevoRegalo(),a:desde,b:hasta,t:0,T,ob,vida:8,giro:new THREE.Vector3(Math.random()*6,Math.random()*6,Math.random()*6)});sonar('lanzar');}
+function updateRegalos(dt){regaloT-=dt;for(let i=VOLANDO.length-1;i>=0;i--){const r=VOLANDO[i];
+  if(r.t<r.T){r.t+=dt;const k=Math.min(1,r.t/r.T);r.g.position.lerpVectors(r.a,r.b,k);r.g.position.y+=Math.sin(k*Math.PI)*Math.max(3,r.a.distanceTo(r.b)*0.3);r.g.rotation.x+=r.giro.x*dt;r.g.rotation.y+=r.giro.y*dt;
+    chispas(r.g.position,2,0xffd36b,0.6);if(k>=1){r.g.rotation.set(0,Math.random()*6,0);if(r.ob&&!r.ob.hecho)entregar(r.ob,r.g.position);}}
+  else{r.vida-=dt;if(r.vida<1)r.g.scale.setScalar(Math.max(0.001,r.vida));if(r.vida<=0){scene.remove(r.g);VOLANDO.splice(i,1);}}}}
+
+/* =========================================================
+   MODO REPARTO: 5 minutos para dejar regalos en casas de distintas zonas
+   ========================================================= */
+const REP={activo:false,t:0,dur:300,obj:[],hechos:0,fin:false,techoT:0,ultSeg:-1};
+const balizaGeo=new THREE.CylinderGeometry(1.6,1.6,1,20,1,true).translate(0,0.5,0);
+const balizaMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,uniforms:{uT:{value:0}},
+  vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader:'uniform float uT;varying vec2 vU;void main(){float a=(1.0-vU.y)*(0.55+0.45*sin(vU.y*40.0-uT*6.0));a*=0.5+0.5*abs(sin(vU.x*3.14159*2.0));gl_FragColor=vec4(vec3(1.0,0.78,0.3)*a*1.6,a*0.55);}'});
+function crearBaliza(o){const g=new THREE.Group();const haz=new THREE.Mesh(balizaGeo,balizaMat);haz.scale.set(1,160,1);g.add(haz);
+  const ic=nuevoRegalo();scene.remove(ic);ic.scale.setScalar(2.6);ic.position.y=7;ic.traverse(x=>{if(x.isMesh){x.material=x.material.clone();x.material.emissive=new THREE.Color('#ffb84d');x.material.emissiveIntensity=0.35;}});g.add(ic);g.userData.icono=ic;
+  const luz=new THREE.PointLight(C('#ffc861'),30,30,1.4);luz.position.y=5;g.add(luz);scene.add(g);o.baliza=g;colocarBaliza(o);}
+function colocarBaliza(o){const y=o.techo??(player.gy+8);o.baliza.position.set(o.cx,y,o.cz);}
+function elegirObjetivos(n){const cx0=player.x,cz0=player.z;
+  const cand=[];for(const b of blds){const cx=(b.minx+b.maxx)/2,cz=(b.minz+b.maxz)/2,area=(b.maxx-b.minx)*(b.maxz-b.minz),d=Math.hypot(cx-cx0,cz-cz0);if(area>40&&area<5000&&d>110&&d<1150)cand.push({b,cx,cz,d,a:Math.atan2(cz-cz0,cx-cx0)});}
+  const zonas=new Map();for(const c of cand){const k=Math.floor((c.a+Math.PI)/(Math.PI/4))+'_'+(c.d<550?0:1);if(!zonas.has(k))zonas.set(k,[]);zonas.get(k).push(c);}
+  let out=[...zonas.values()].map(L=>L[Math.floor(Math.random()*L.length)]);
+  for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]];}
+  out=out.slice(0,n);let tries=0;while(out.length<n&&cand.length&&tries++<400){const c=cand[Math.floor(Math.random()*cand.length)];if(out.every(o=>Math.hypot(o.cx-c.cx,o.cz-c.cz)>140))out.push(c);}
+  return out.map(c=>({...c,techo:null,hecho:false,baliza:null}));}
+function empezarReparto(){acabarReparto(true);REP.activo=true;REP.t=0;REP.hechos=0;REP.fin=false;REP.obj=elegirObjetivos(15);REP.obj.forEach(crearBaliza);REP.ultSeg=-1;
+  $('rep').hidden=false;$('fin').hidden=true;game.modo='reparto';pintarRep();
+  toast('¡Reparto de regalos!',`Tienes 5 minutos para dejar ${REP.obj.length} regalos en las casas con luz dorada, repartidas por toda la zona. Acércate y pulsa E.`,true);}
+function acabarReparto(silencio){for(const o of REP.obj)if(o.baliza){scene.remove(o.baliza);o.baliza.traverse(x=>{if(x.isPointLight)x.dispose();});}REP.obj=[];REP.activo=false;$('rep').hidden=true;$('flecha').hidden=true;$('aviso').hidden=true;if(!silencio)game.modo='libre';}
+function objetivoCerca(){const a=game.aPie?PIE:player;let best=null,bd=1e9;for(const o of REP.obj){if(o.hecho)continue;const q=closestOnPoly(o.b.p,a.x,a.z);const dh=inPoly(o.b.p,a.x,a.z)?0:q.d;const dy=a.y-(o.techo??a.y);
+  if(dh<26&&dy<80&&dy>-12&&dh<bd){bd=dh;best=o;}}return best;}
+function entregar(o,p){if(o.hecho)return;o.hecho=true;REP.hechos++;sonar('entrega');for(let k=0;k<8;k++)chispas(p,25,[0xff4d5e,0xffd25a,0x3fe08a,0x6fb6ff][k%4],5);
+  if(o.baliza){scene.remove(o.baliza);}
+  toast('¡Regalo entregado!',`${REP.hechos} de ${REP.obj.length}`,true);pintarRep();if(REP.hechos>=REP.obj.length)terminarReparto(true);}
+const fmtT=s=>{s=Math.max(0,Math.ceil(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+function pintarRep(){$('repN').textContent=REP.hechos+' / '+REP.obj.length;$('repT').textContent=fmtT(REP.dur-REP.t);$('rep').classList.toggle('prisa',REP.dur-REP.t<30);}
+function terminarReparto(todo){if(REP.fin)return;REP.fin=true;sonar('fin');const quedan=REP.dur-REP.t;
+  $('finT').textContent=todo?'¡Todos los regalos entregados!':'¡Se acabó el tiempo!';
+  $('finTxt').innerHTML=todo?`Has repartido los <b>${REP.obj.length}</b> regalos con <b>${fmtT(quedan)}</b> de sobra.`:`Has entregado <b>${REP.hechos}</b> de ${REP.obj.length} regalos.`;
+  const est=todo?3:REP.hechos>=REP.obj.length*0.66?2:REP.hechos>=REP.obj.length*0.33?1:0;$('finEst').textContent='★'.repeat(est)+'☆'.repeat(3-est);
+  for(const o of REP.obj)if(o.baliza)scene.remove(o.baliza);$('flecha').hidden=true;$('aviso').hidden=true;
+  setTimeout(()=>{$('fin').hidden=false;},900);}
+const _fl=new THREE.Vector3();
+function updateReparto(dt){if(!REP.activo)return;balizaMat.uniforms.uT.value+=dt;
+  for(const o of REP.obj)if(o.baliza&&!o.hecho){const ic=o.baliza.userData.icono;ic.rotation.y+=dt*1.5;ic.position.y=7+Math.sin(simT*2+o.cx)*0.6;}
+  if(REP.fin)return;
+  if(!game.pausa&&game.started){REP.t+=dt;const seg=Math.ceil(REP.dur-REP.t);if(seg!==REP.ultSeg){REP.ultSeg=seg;pintarRep();if(seg<=10&&seg>0)sonar('tic');}if(REP.t>=REP.dur){REP.t=REP.dur;pintarRep();terminarReparto(false);return;}}
+  // altura de los tejados cuando llega la ciudad
+  REP.techoT-=dt;if(REP.techoT<0&&calibrated){REP.techoT=1.5;for(const o of REP.obj){if(o.hecho)continue;const y=groundAt(o.cx,o.cz,player.gy+500,1200);if(y!==null&&(o.techo===null||Math.abs(y-o.techo)>0.5)){o.techo=y;colocarBaliza(o);}}}
+  // flecha hacia el regalo pendiente más cercano y aviso para entregar
+  const a=game.aPie?PIE:player;let best=null,bd=1e9;for(const o of REP.obj){if(o.hecho)continue;const d=Math.hypot(o.cx-a.x,o.cz-a.z);if(d<bd){bd=d;best=o;}}
+  if(best){_fl.set(best.cx,best.techo??a.y,best.cz).project(camera);const ang=Math.atan2(best.cz-a.z,best.cx-a.x)-(camRig.yaw||a.h);
+    $('flecha').hidden=false;$('flechaI').style.transform=`rotate(${ang*180/Math.PI}deg)`;$('flechaD').textContent=fmtDist(bd);}
+  const cerca=objetivoCerca();$('aviso').hidden=!cerca;}
+
+/* =========================================================
+   VELOCIDAD DE LA LUZ (L): el vídeo de hiperespacio y apareces lejos (en la marca del mapa o junto al siguiente regalo)
+   ========================================================= */
+const LUZ={activa:false,saltado:false,dest:null,t:0};
+const luzVid=$('luzVid');luzVid.src=import.meta.env.BASE_URL+'video/luz.mp4';
+function velocidadLuz(){if(!game.started||game.pausa||LUZ.activa||game.secuencia)return;if(game.aPie){toast('Sube al trineo','La velocidad de la luz solo funciona con el trineo (F para llamarlo).',true);return;}
+  let d=null;if(BM.dest)d={x:BM.dest[0],z:BM.dest[1],txt:'a la marca del mapa'};
+  else if(REP.activo&&!REP.fin){let best=null,bd=1e9;for(const o of REP.obj){if(o.hecho)continue;const dd=Math.hypot(o.cx-player.x,o.cz-player.z);if(dd<bd){bd=dd;best=o;}}if(best){const a=Math.atan2(player.z-best.cz,player.x-best.cx);d={x:best.cx+Math.cos(a)*60,z:best.cz+Math.sin(a)*60,mira:[best.cx,best.cz],txt:'al siguiente regalo'};}}
+  if(!d){for(let k=0;k<30&&!d;k++){const b=blds[Math.floor(Math.random()*blds.length)];if(!b)break;const cx=(b.minx+b.maxx)/2,cz=(b.minz+b.maxz)/2;const dd=Math.hypot(cx-player.x,cz-player.z);if(dd>450&&dd<1200)d={x:cx,z:cz,txt:'otra parte de la ciudad',pre:'a '};}}
+  if(!d){const a=player.h;d={x:player.x+Math.cos(a)*800,z:player.z+Math.sin(a)*800,txt:'800 m de aquí',pre:'a '};}
+  LUZ.activa=true;LUZ.saltado=false;LUZ.dest=d;LUZ.t=0;
+  try{luzVid.currentTime=0;luzVid.volume=clamp(AJ.video/100*volGeneral(),0,1);luzVid.muted=!AUD.on;const pr=luzVid.play();if(pr)pr.catch(()=>{});}catch(_){}
+  $('luz').hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>$('luz').classList.add('on')));}
+function updateLuz(dt){if(!LUZ.activa)return;LUZ.t+=dt;const vt=luzVid.readyState>=2&&!luzVid.paused?luzVid.currentTime:LUZ.t;
+  if(!LUZ.saltado&&vt>=7.3){LUZ.saltado=true;const d=LUZ.dest;teleport(d.x,d.z,true);player.h=d.mira?Math.atan2(d.mira[1]-d.z,d.mira[0]-d.x):player.h;player.speed=FLY.vmax*0.5;player.y=player.gy+60;camInit=false;camRig.yaw=player.h;}
+  if(vt>=9.3||LUZ.t>11){$('luz').classList.remove('on');if(vt>=9.9||LUZ.t>11.5){LUZ.activa=false;$('luz').hidden=true;try{luzVid.pause();}catch(_){}toast('¡Velocidad de la luz!','Has llegado '+(LUZ.dest.pre||'')+LUZ.dest.txt+'.',true);}}}
+
+/* =========================================================
+   MENÚ DE PAUSA (Esc): partida, controles, audio y gráficos
+   ========================================================= */
+function abrirPausa(){if(!game.started||game.pausa)return;if(game.mapOpen)closeMap();game.pausa=true;$('pausa').hidden=false;pintarAjustes();for(const k in keys)keys[k]=false;}
+function cerrarPausa(){game.pausa=false;$('pausa').hidden=true;canvas.focus();}
+function pintarAjustes(){for(const el of document.querySelectorAll('#pausa [data-aj]')){const k=el.dataset.aj;if(el.type==='checkbox')el.checked=!!AJ[k];else el.value=AJ[k];const o=el.parentElement.querySelector('output');if(o)o.textContent=fmtAj(k,AJ[k]);}
+  document.querySelectorAll('#pausa [data-calidad]').forEach(b=>b.classList.toggle('sel',+b.dataset.calidad===qi));document.querySelectorAll('#pausa [data-nieve]').forEach(b=>b.classList.toggle('sel',+b.dataset.nieve===AJ.nieve));
+  document.querySelectorAll('#pausa [data-modo]').forEach(b=>b.classList.toggle('sel',b.dataset.modo===(game.modo||'libre')));$('kVmax').textContent=AJ.vmax;$('pSon').checked=AUD.on;}
+const fmtAj=(k,v)=>k==='sens'?(+v).toFixed(1)+'×':k==='fov'?v+'°':k==='vmax'?v+' km/h':v+'%';
+for(const el of document.querySelectorAll('#pausa [data-aj]'))el.addEventListener('input',()=>{const k=el.dataset.aj;AJ[k]=el.type==='checkbox'?el.checked:+el.value;guardarAjustes();aplicarAjustes();const o=el.parentElement.querySelector('output');if(o)o.textContent=fmtAj(k,AJ[k]);});
+document.querySelectorAll('#pausa [data-calidad]').forEach(b=>b.onclick=()=>{qi=+b.dataset.calidad;dyn=1;try{localStorage.setItem(PFX+'g-calidad',String(qi));}catch(_){}applyQuality();pintarAjustes();});
+document.querySelectorAll('#pausa [data-nieve]').forEach(b=>b.onclick=()=>{AJ.nieve=+b.dataset.nieve;guardarAjustes();aplicarNieve();pintarAjustes();});
+document.querySelectorAll('#pausa [data-modo]').forEach(b=>b.onclick=()=>{cerrarPausa();if(b.dataset.modo==='reparto')empezarReparto();else{acabarReparto();toast('Modo libre','Vuela por donde quieras.',true);}});
+document.querySelectorAll('#pausa .tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#pausa .tabs button').forEach(x=>x.classList.toggle('sel',x===b));document.querySelectorAll('#pausa .panel').forEach(p=>p.hidden=p.id!==b.dataset.tab);});
+$('pSon').onchange=()=>{if(AUD.on!==$('pSon').checked)toggleSound();};
+$('pSeguir').onclick=cerrarPausa;$('pReset').onclick=()=>{cerrarPausa();resetCar();};$('pSalir').onclick=()=>{location.href=location.pathname;};
+$('bMenu').onclick=()=>abrirPausa();
+$('finOtra').onclick=()=>{$('fin').hidden=true;empezarReparto();};$('finLibre').onclick=()=>{$('fin').hidden=true;acabarReparto();toast('Modo libre','Vuela por donde quieras.',true);};$('finSalir').onclick=()=>{location.href=location.pathname;};
+function aplicarAjustes(){FLY.vmax=AJ.vmax/3.6;$('fps').hidden=!AJ.fps;}
+aplicarAjustes();
+
+/* ---------- render con resplandor (bloom) en las luces ---------- */
+composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType}));
+composer.addPass(new RenderPass(scene,camera));const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.38,0.5,0.9);composer.addPass(bloom);composer.addPass(new OutputPass());
+function tamComposer(){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(innerWidth,innerHeight);}
+addEventListener('resize',tamComposer);tamComposer();
+
 const spdEl=$('spd');const clock=new THREE.Clock();let simT=0,hudT=0,slowT=0,fpsN=0,fpsT0=performance.now(),warm=0;
 function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),0.1);simT+=dt;warm+=dt;
-  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);
-  updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);updateCascabeles(dt,fs);
+  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);updateSecuencia(dt);updatePie(dt);updateRegalos(dt);updateChispas(dt);updateReparto(dt);updateLuz(dt);
+  updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);updateSonido(dt,game.aPie?PIE.vel:fs);
   if(tiles){camera.updateMatrixWorld();tiles.update();tryCalibrate();}
   slowT+=dt;if(slowT>1){slowT=0;updateAttribution();}
-  hudT+=dt;if(hudT>0.05){hudT=0;$('kmh').textContent=Math.round(Math.abs(fs)*3.6);spdEl.style.setProperty('--v',Math.min(1,Math.abs(fs)*3.6/200).toFixed(3));$('gear').textContent='ALT '+Math.max(0,Math.round(player.y-player.gy))+' m';drawMinimap();}
+  hudT+=dt;if(hudT>0.05){hudT=0;$('kmh').textContent=Math.round(Math.abs(game.aPie?PIE.vel:fs)*3.6);spdEl.style.setProperty('--v',Math.min(1,Math.abs(fs)*3.6/200).toFixed(3));$('gear').textContent=game.aPie?(PIE.aire?'A PIE · '+Math.max(0,Math.round(PIE.y-PIE.gy))+' m':'A PIE'):'ALT '+Math.max(0,Math.round(player.y-player.gy))+' m';drawMinimap();}
   updateGuide(dt);updateSnap(dt);
   fpsN++;const now=performance.now();if(now-fpsT0>=1000){const fps=Math.round(fpsN*1000/(now-fpsT0));fpsN=0;fpsT0=now;$('fps').textContent=fps+' FPS';
     if(warm>6){if(fps<40&&dyn>0.6){dyn=Math.max(0.6,+(dyn-0.1).toFixed(2));setPR();}else if(fps>57&&dyn<1){dyn=Math.min(1,+(dyn+0.05).toFixed(2));setPR();}}}
-  renderer.render(scene,camera);}
+  if(AJ.brillo&&!isTouch)composer.render();else renderer.render(scene,camera);}
 resize();frame();
 /* =========================================================
    ARRANQUE: clave de Google
@@ -708,4 +951,5 @@ function begin(key){key=(key||'').trim();if(!key){$('loadTxt').textContent='Pega
 $('loadKey').onclick=()=>begin($('apikey').value);
 if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
 $('start').onclick=()=>{$('intro').hidden=true;game.started=true;camInit=false;camRig.yaw=player.h;canvas.focus();iniciarSonido();
-  toast('¡A volar!',`Sales sobre ${lastStreet||CFG.name}. W para avanzar, Espacio para subir.`,true);};
+  if(game.modo==='reparto')empezarReparto();else toast('¡A volar!',`Sales sobre ${lastStreet||CFG.name}. W para avanzar, Espacio para subir. Esc abre el menú.`,true);};
+if(location.search.includes('debug'))window.__wc={game,PIE,player,REP,LUZ,SACO,get pn(){return PNPIE;}};

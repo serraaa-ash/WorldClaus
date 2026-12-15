@@ -68,18 +68,27 @@ export function crearReno(base, rudolph) {
     const luz = new THREE.PointLight('#ff3020', 1.2, 3, 1.8); nariz.add(luz);
   }
   const fase = Math.random();
-  let t = 0;
+  let t = 0, fz = 0, mira = 0, miraT = 0, ciclo = 0;
   return {
-    grupo,
-    // ritmo: galopes por segundo
-    animar(dt, ritmo) {
-      t += dt; const a0 = (t * ritmo + fase) * Math.PI * 2;
-      raiz.position.y = Math.sin(a0 * 2) * 0.04; raiz.rotation.x = Math.sin(a0 + 0.6) * 0.035;
-      cuello.rotation.set(Math.sin(a0 * 2 + 1.2) * 0.06, -base.giroCabeza, 0);   // cabeza recta hacia delante, cabeceando
+    grupo, cuello,
+    // ritmo: galopes por segundo; fuerza 0..1 (0 = quieto, de pie); giro -1..1 (cuello hacia la curva)
+    animar(dt, ritmo, fuerza = 1, giro = 0) {
+      t += dt; fz += (fuerza - fz) * Math.min(1, dt * 4);
+      ciclo += dt * ritmo * (0.25 + 0.75 * fz);
+      const a0 = (ciclo + fase) * Math.PI * 2;
+      // quieto: respira, mueve un poco la cabeza y de vez en cuando mira a un lado
+      miraT -= dt; if (miraT < 0) { miraT = 2 + Math.random() * 4; mira = (Math.random() - 0.5) * 0.7 * (1 - fz); }
+      const resp = Math.sin(t * 1.7 + fase * 6) * 0.006;
+      raiz.position.y = Math.sin(a0 * 2) * 0.04 * fz + resp; raiz.rotation.x = Math.sin(a0 + 0.6) * 0.035 * fz;
+      raiz.rotation.z = -giro * 0.08 * fz;
+      const giroCuello = giro * 0.35 + mira;
+      cuello.rotation.set(Math.sin(a0 * 2 + 1.2) * 0.06 * fz + (1 - fz) * (0.05 + Math.sin(t * 0.6 + fase * 4) * 0.04), -base.giroCabeza + giroCuello * (fz > 0.5 ? 1 : 0.8), 0, 'YXZ');
       for (const p of patas) {
         const a = a0 + (p.del ? 0 : Math.PI * 0.5) + (p.izq ? 0 : Math.PI * 0.18);
-        p.cad.rotation.x = Math.sin(a) * (p.del ? 0.55 : 0.5) - (p.del ? 0.15 : -0.1);
-        p.rod.rotation.x = p.del ? Math.max(0, Math.cos(a)) * 1.2 : -Math.max(0, -Math.cos(a)) * 1.0;
+        // en las curvas, las patas de fuera dan zancadas más largas
+        const lado = (p.izq ? 1 : -1) * giro, amp = fz * (1 + lado * 0.25);
+        p.cad.rotation.x = (Math.sin(a) * (p.del ? 0.55 : 0.5) - (p.del ? 0.15 : -0.1)) * amp;
+        p.rod.rotation.x = (p.del ? Math.max(0, Math.cos(a)) * 1.2 : -Math.max(0, -Math.cos(a)) * 1.0) * amp;
       }
     },
   };
