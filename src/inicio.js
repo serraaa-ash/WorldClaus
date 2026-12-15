@@ -49,7 +49,7 @@ async function elegir(sel) {
     const cfg = {
       key: 'worldclaus', live: true, name: sel.lugar, title: 'WorldClaus', region, H0, startStreet: sel.calle, pad: 0,
       p1: `Vuela sobre <b>${esc(sel.lugar)}</b> desde <b>${esc(sel.calle)}</b>. Las calles, los semáforos y los edificios de ${(RADIO / 1000).toLocaleString('es')} km a la redonda se acaban de descargar de OpenStreetMap, y las fachadas son las escaneadas por Google.`,
-      p2: 'De momento se vuela libre por la ciudad para probar el mapa. El trineo, los regalos y los modos de juego llegan en cuanto estén los modelos.'
+      p2: 'Vuelas con el trineo de Papá Noel y sus nueve renos por toda la ciudad, de noche y con nieve.'
     };
     // las marcas del mapa grande son de la zona anterior: si cambias de sitio, se borran
     try { const o = sel.lat.toFixed(4) + ',' + sel.lon.toFixed(4); if (localStorage.getItem('worldclaus-origen') !== o) { localStorage.removeItem('worldclaus-marcas'); localStorage.setItem('worldclaus-origen', o); } } catch (_) {}
