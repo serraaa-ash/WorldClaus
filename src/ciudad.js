@@ -80,7 +80,7 @@ function fachada(E, ani) {
 function texSuelo(tipo, ani) {
   const N = 512, [c, g] = lienzo(N), [h, a] = lienzo(N);
   if (tipo === 'nieve') { g.fillStyle = '#dfe7f2'; g.fillRect(0, 0, N, N); ruido(g, N, 170, 255, 12000, 4); a.fillStyle = '#808080'; a.fillRect(0, 0, N, N); for (let i = 0; i < 4000; i++) { const v = 100 + Math.random() * 60; a.fillStyle = `rgba(${v},${v},${v},0.25)`; const s = 4 + Math.random() * 20; a.beginPath(); a.arc(Math.random() * N, Math.random() * N, s, 0, 7); a.fill(); } }
-  if (tipo === 'asfalto') { g.fillStyle = '#2b2d31'; g.fillRect(0, 0, N, N); ruido(g, N, 20, 120, 30000, 2); a.fillStyle = '#7a7a7a'; a.fillRect(0, 0, N, N); for (let i = 0; i < 20000; i++) { const v = 90 + Math.random() * 80; a.fillStyle = `rgb(${v},${v},${v})`; a.fillRect(Math.random() * N, Math.random() * N, 2, 2); }
+  if (tipo === 'asfalto') { g.fillStyle = '#3b3e44'; g.fillRect(0, 0, N, N); ruido(g, N, 20, 120, 30000, 2); a.fillStyle = '#7a7a7a'; a.fillRect(0, 0, N, N); for (let i = 0; i < 20000; i++) { const v = 90 + Math.random() * 80; a.fillStyle = `rgb(${v},${v},${v})`; a.fillRect(Math.random() * N, Math.random() * N, 2, 2); }
     // rodadas con nieve aplastada
     for (const x of [0.18, 0.36, 0.64, 0.82]) { const gr = g.createLinearGradient(x * N - 26, 0, x * N + 26, 0); gr.addColorStop(0, 'rgba(200,210,225,0)'); gr.addColorStop(0.5, 'rgba(200,210,225,0.10)'); gr.addColorStop(1, 'rgba(200,210,225,0)'); g.fillStyle = gr; g.fillRect(x * N - 26, 0, 52, N); }
     const gr = g.createLinearGradient(0, 0, N, 0); gr.addColorStop(0, 'rgba(225,232,242,0.55)'); gr.addColorStop(0.07, 'rgba(225,232,242,0)'); gr.addColorStop(0.93, 'rgba(225,232,242,0)'); gr.addColorStop(1, 'rgba(225,232,242,0.55)'); g.fillStyle = gr; g.fillRect(0, 0, N, N); }

@@ -52,9 +52,9 @@ export function crearTunel() {
         float col=floor(vU.x*220.0);float rnd=h21(vec2(col,7.0));float est=step(0.86,rnd)*pow(fract(z*0.006*(0.5+rnd)-uT*(2.0+rnd*3.0)*uVel+rnd),12.0);
         vec3 verde=vec3(0.05,0.95,0.7),azul=vec3(0.25,0.4,1.0),oro=vec3(1.0,0.78,0.32),blanco=vec3(1.0);
         vec3 c=mix(verde,azul,smoothstep(0.35,0.75,f1));c=mix(c,oro,smoothstep(0.62,0.85,f2)*0.9);
-        float brillo=0.12+0.9*pow(f2,2.4)+hilos*0.6;c=c*brillo+blanco*est*1.2+c*est*0.6;
+        float brillo=0.03+0.95*pow(f2,3.2)+hilos*0.45;c=c*brillo+mix(c,blanco,0.5)*est*1.1;
         // al fondo, todo se funde en una luz blanca
-        float fondo=smoothstep(220.0,520.0,z);c=mix(c,blanco*1.4,fondo*0.7);
+        float fondo=smoothstep(220.0,520.0,z);c=mix(c,blanco*1.1,fondo*0.6);
         gl_FragColor=vec4(c,1.0);}` }));
   tubo.rotation.x = Math.PI / 2; tubo.position.z = L / 2 - 60; escena.add(tubo);
   // núcleo de luz al final
@@ -65,14 +65,14 @@ export function crearTunel() {
   nucleo.scale.set(90, 90, 1); nucleo.position.set(0, 0, 520); escena.add(nucleo);
   // partículas: rayas de luz que pasan junto al trineo
   const N = 1600, pos = new Float32Array(N * 6), col = new Float32Array(N * 6), dat = [];
-  const paleta = [[0.2, 1.1, 0.85], [0.45, 0.6, 1.4], [1.4, 1.1, 0.5], [1.1, 1.1, 1.1]];
+  const paleta = [[0.15, 0.95, 0.7], [0.35, 0.5, 1.2], [1.2, 0.9, 0.35], [0.9, 0.95, 1.0]];
   for (let i = 0; i < N; i++) { const a = Math.random() * Math.PI * 2, r = 1.5 + Math.pow(Math.random(), 0.6) * 13.5; dat.push({ a, r, z: Math.random() * 500 - 60, v: 0.6 + Math.random() * 0.8 });
     const c = paleta[i % 4]; col.set([...c, c[0] * 0.05, c[1] * 0.05, c[2] * 0.05], i * 6); }
   const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); lg.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const rayas = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
   rayas.frustumCulled = false; escena.add(rayas);
   // luces de colores que iluminan el trineo
-  escena.add(new THREE.HemisphereLight('#7fffe0', '#20306a', 1.2));
+  escena.add(new THREE.HemisphereLight('#7fffe0', '#20306a', 0.8));
   const l1 = new THREE.PointLight('#3fffd0', 80, 30, 1.2), l2 = new THREE.PointLight('#7f8cff', 80, 30, 1.2), l3 = new THREE.PointLight('#ffd27a', 60, 25, 1.2);
   escena.add(l1, l2, l3);
   let t = 0;

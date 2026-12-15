@@ -970,7 +970,7 @@ function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta()
   updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);updateSonido(dt,game.aPie||game.secuencia?0:fs);
   if(tiles){camera.updateMatrixWorld();tiles.update();tryCalibrate();}
   slowT+=dt;if(slowT>1){slowT=0;updateAttribution();}
-  hudT+=dt;if(hudT>0.05){hudT=0;$('kmh').textContent=Math.round(Math.abs(game.aPie?PIE.vel:fs)*3.6);spdEl.style.setProperty('--v',Math.min(1,Math.abs(fs)*3.6/200).toFixed(3));$('gear').textContent=game.aPie?(PIE.aire?'A PIE · '+Math.max(0,Math.round(PIE.y-PIE.gy))+' m':'A PIE'):'ALT '+Math.max(0,Math.round(player.y-player.gy))+' m';drawMinimap();}
+  hudT+=dt;if(hudT>0.05){hudT=0;$('kmh').textContent=LUZ.fase==='tunel'?'∞':Math.round(Math.abs(game.aPie?PIE.vel:fs)*3.6);spdEl.style.setProperty('--v',Math.min(1,Math.abs(fs)*3.6/200).toFixed(3));$('gear').textContent=game.aPie?(PIE.aire?'A PIE · '+Math.max(0,Math.round(PIE.y-PIE.gy))+' m':'A PIE'):'ALT '+Math.max(0,Math.round(player.y-player.gy))+' m';drawMinimap();}
   updateGuide(dt);updateSnap(dt);
   fpsN++;const now=performance.now();if(now-fpsT0>=1000){const fps=Math.round(fpsN*1000/(now-fpsT0));fpsN=0;fpsT0=now;$('fps').textContent=fps+' FPS';
     if(warm>6){if(fps<40&&dyn>0.6){dyn=Math.max(0.6,+(dyn-0.1).toFixed(2));setPR();}else if(fps>57&&dyn<1){dyn=Math.min(1,+(dyn+0.05).toFixed(2));setPR();}}}
