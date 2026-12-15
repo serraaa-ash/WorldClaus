@@ -5,7 +5,7 @@
 // El conversor es el mismo que se usó para Nervión y Chiclana (build_data.py), pasado a JavaScript.
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.osm.jp/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.osm.jp/api/interpreter'];
 export const RADIO = 1200;          // metros alrededor de la calle elegida que se descargan
 const GEOIDE = 50;                  // en España el geoide está unos 50 m por encima del elipsoide
 
@@ -62,9 +62,12 @@ export async function descargarZona(lat, lon, avisar) {
 (._;>;);
 out body qt;`;
   let ultimo = null;
-  for (const [i, url] of OVERPASS.entries()) {
+  // dos vueltas por los servidores: a veces están saturados unos segundos
+  const lista = [...OVERPASS, ...OVERPASS.slice(0, 2)];
+  for (const [i, url] of lista.entries()) {
+    if (i === OVERPASS.length) await new Promise(r => setTimeout(r, 3000));
     try {
-      if (avisar) avisar(i ? `El servidor de mapas está ocupado, pruebo con otro (${i + 1}/${OVERPASS.length})…` : 'Descargando las calles y edificios de la zona…');
+      if (avisar) avisar(i ? `El servidor de mapas está ocupado, pruebo con otro (${i + 1}/${lista.length})…` : 'Descargando las calles y edificios de la zona…');
       const r = await conTiempo(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 70000);
       if (!r.ok) throw new Error('Servidor de mapas: ' + r.status);
       const j = await r.json();
