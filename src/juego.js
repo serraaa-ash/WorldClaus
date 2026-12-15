@@ -837,13 +837,13 @@ function updateRegalos(dt){regaloT-=dt;for(let i=VOLANDO.length-1;i>=0;i--){cons
    MODO REPARTO: 5 minutos para dejar regalos en casas de distintas zonas
    ========================================================= */
 const REP={activo:false,t:0,dur:300,obj:[],hechos:0,fin:false,techoT:0,ultSeg:-1};
-const balizaGeo=new THREE.CylinderGeometry(1.6,1.6,1,20,1,true).translate(0,0.5,0);
+const balizaGeo=new THREE.CylinderGeometry(2.6,2.6,1,20,1,true).translate(0,0.5,0);
 const balizaMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,uniforms:{uT:{value:0}},
   vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
   fragmentShader:'uniform float uT;varying vec2 vU;void main(){float a=(1.0-vU.y)*(0.55+0.45*sin(vU.y*40.0-uT*6.0));a*=0.5+0.5*abs(sin(vU.x*3.14159*2.0));gl_FragColor=vec4(vec3(1.0,0.78,0.3)*a*1.6,a*0.55);}'});
 function crearBaliza(o){const g=new THREE.Group();const haz=new THREE.Mesh(balizaGeo,balizaMat);haz.scale.set(1,160,1);g.add(haz);
-  const ic=nuevoRegalo();scene.remove(ic);ic.scale.setScalar(2.6);ic.position.y=7;ic.traverse(x=>{if(x.isMesh){x.material=x.material.clone();x.material.emissive=new THREE.Color('#ffb84d');x.material.emissiveIntensity=0.35;}});g.add(ic);g.userData.icono=ic;
-  const luz=new THREE.PointLight(C('#ffc861'),30,30,1.4);luz.position.y=5;g.add(luz);scene.add(g);o.baliza=g;colocarBaliza(o);}
+  const ic=nuevoRegalo();scene.remove(ic);ic.scale.setScalar(2.6);ic.position.y=7;ic.traverse(x=>{if(x.isMesh){x.material=x.material.clone();x.material.emissive=new THREE.Color('#ffb84d');x.material.emissiveIntensity=0.22;}});g.add(ic);g.userData.icono=ic;
+  scene.add(g);o.baliza=g;colocarBaliza(o);}
 function colocarBaliza(o){const y=o.techo??(player.gy+8);o.baliza.position.set(o.cx,y,o.cz);}
 function elegirObjetivos(n){const cx0=player.x,cz0=player.z;
   const cand=[];for(const b of blds){const cx=(b.minx+b.maxx)/2,cz=(b.minz+b.maxz)/2,area=(b.maxx-b.minx)*(b.maxz-b.minz),d=Math.hypot(cx-cx0,cz-cz0);if(area>40&&area<5000&&d>110&&d<1150)cand.push({b,cx,cz,d,a:Math.atan2(cz-cz0,cx-cx0)});}
@@ -853,9 +853,9 @@ function elegirObjetivos(n){const cx0=player.x,cz0=player.z;
   out=out.slice(0,n);let tries=0;while(out.length<n&&cand.length&&tries++<400){const c=cand[Math.floor(Math.random()*cand.length)];if(out.every(o=>Math.hypot(o.cx-c.cx,o.cz-c.cz)>140))out.push(c);}
   return out.map(c=>({...c,techo:null,hecho:false,baliza:null}));}
 function empezarReparto(){acabarReparto(true);REP.activo=true;REP.t=0;REP.hechos=0;REP.fin=false;REP.obj=elegirObjetivos(15);REP.obj.forEach(crearBaliza);REP.ultSeg=-1;
-  $('rep').hidden=false;$('fin').hidden=true;game.modo='reparto';pintarRep();
+  $('rep').hidden=false;$('fin').hidden=true;document.body.classList.add('reparto');game.modo='reparto';pintarRep();
   toast('¡Reparto de regalos!',`Tienes 5 minutos para dejar ${REP.obj.length} regalos en las casas con luz dorada, repartidas por toda la zona. Acércate y pulsa E.`,true);}
-function acabarReparto(silencio){for(const o of REP.obj)if(o.baliza){scene.remove(o.baliza);o.baliza.traverse(x=>{if(x.isPointLight)x.dispose();});}REP.obj=[];REP.activo=false;$('rep').hidden=true;$('flecha').hidden=true;$('aviso').hidden=true;if(!silencio)game.modo='libre';}
+function acabarReparto(silencio){for(const o of REP.obj)if(o.baliza)scene.remove(o.baliza);REP.obj=[];REP.activo=false;$('rep').hidden=true;document.body.classList.remove('reparto');$('flecha').hidden=true;$('aviso').hidden=true;if(!silencio)game.modo='libre';}
 function objetivoCerca(){const a=game.aPie?PIE:player;let best=null,bd=1e9;for(const o of REP.obj){if(o.hecho)continue;const q=closestOnPoly(o.b.p,a.x,a.z);const dh=inPoly(o.b.p,a.x,a.z)?0:q.d;const dy=a.y-(o.techo??a.y);
   if(dh<26&&dy<80&&dy>-12&&dh<bd){bd=dh;best=o;}}return best;}
 function entregar(o,p){if(o.hecho)return;o.hecho=true;REP.hechos++;sonar('entrega');for(let k=0;k<8;k++)chispas(p,25,[0xff4d5e,0xffd25a,0x3fe08a,0x6fb6ff][k%4],5);
