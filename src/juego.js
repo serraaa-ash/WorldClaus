@@ -967,9 +967,29 @@ renderPass=new RenderPass(scene,camera);composer.addPass(renderPass);const bloom
 function tamComposer(){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(innerWidth,innerHeight);}
 addEventListener('resize',tamComposer);tamComposer();
 
+
+/* ---------- el gran árbol de Navidad: en el parque o la plaza más cercana a la salida ---------- */
+let ARBOL=null;
+function plantarArbolNavidad(){if(ARBOL)return;let best=null,bd=1e9;
+  for(const a of D.areas||[]){if(a.k!=='green'||a.p.length<6)continue;let cx=0,cz=0;const n=a.p.length/2;for(let i=0;i<n;i++){cx+=a.p[2*i];cz+=a.p[2*i+1];}cx/=n;cz/=n;
+    if(!inPoly(a.p,cx,cz))continue;const d=Math.hypot(cx-player.x,cz-player.z);if(d<bd&&d<500){bd=d;best=[cx,cz];}}
+  if(!best)return;const [x,z]=best;const y=calibrated?(groundAt(x,z,player.gy+300,800)??player.gy):player.gy;
+  const g=new THREE.Group();g.position.set(x,y,z);
+  const verde=new THREE.MeshStandardMaterial({color:'#0f3d26',roughness:0.85});ponerNoche(verde,true);
+  for(let k=0;k<7;k++){const r=7-k*0.9,h=5.2-k*0.35;const c=new THREE.Mesh(new THREE.ConeGeometry(r,h,28,1),verde);c.position.y=2.5+k*3.1+h/2;c.castShadow=true;g.add(c);}
+  const tr=new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.8,3,12),new THREE.MeshStandardMaterial({color:'#3a2618',roughness:0.9}));tr.position.y=1.5;g.add(tr);
+  // bolas y luces
+  const cols=[new THREE.Color(3,0.3,0.3),new THREE.Color(3,2.2,0.4),new THREE.Color(0.4,2.4,0.8),new THREE.Color(0.6,1.1,3),new THREE.Color(2.6,2.6,2.6)];
+  const N=420,im=new THREE.InstancedMesh(new THREE.SphereGeometry(0.22,10,8),new THREE.MeshBasicMaterial({toneMapped:false}),N);const m4=new THREE.Matrix4();
+  for(let i=0;i<N;i++){const t=i/N,hh=2.6+t*22,r=Math.max(0.6,(1-t)*7.2)*0.93,a=i*2.399;m4.makeTranslation(Math.cos(a)*r,hh-((hh-2.5)%3.1)*0.35,Math.sin(a)*r);im.setMatrixAt(i,m4);im.setColorAt(i,cols[i%5]);}
+  g.add(im);
+  const est=new THREE.Mesh(new THREE.OctahedronGeometry(1.3),new THREE.MeshBasicMaterial({color:new THREE.Color(3.5,2.8,1.0),toneMapped:false}));est.position.y=26.8;g.add(est);
+  scene.add(g);ARBOL={g,est,im,t:0};}
+function updateArbol(dt){if(!ARBOL){if(calibrated&&game.started)plantarArbolNavidad();return;}ARBOL.t+=dt;ARBOL.est.rotation.y+=dt*0.8;ARBOL.est.scale.setScalar(1+Math.sin(ARBOL.t*3)*0.08);}
+
 const spdEl=$('spd');const clock=new THREE.Clock();let simT=0,hudT=0,slowT=0,fpsN=0,fpsT0=performance.now(),warm=0;
 function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),0.1);simT+=dt;warm+=dt;
-  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);updateSecuencia(dt);updatePie(dt);updateRegalos(dt);updateChispas(dt);updateReparto(dt);updateLuz(dt);updateCiudad(dt);
+  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);updateSecuencia(dt);updatePie(dt);updateRegalos(dt);updateChispas(dt);updateReparto(dt);updateLuz(dt);updateCiudad(dt);updateArbol(dt);
   updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);updateSonido(dt,game.aPie||game.secuencia?0:fs);
   if(tiles){camera.updateMatrixWorld();tiles.update();tryCalibrate();}
   slowT+=dt;if(slowT>1){slowT=0;updateAttribution();}
