@@ -1003,4 +1003,4 @@ if(CFG.mundo==='nevado')empezarNevado();
 else if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
 $('start').onclick=()=>{$('intro').hidden=true;game.started=true;camInit=false;camRig.yaw=player.h;canvas.focus();iniciarSonido();
   if(game.modo==='reparto')empezarReparto();else toast('¡A volar!',`Sales sobre ${lastStreet||CFG.name}. W para avanzar, Espacio para subir. Esc abre el menú.`,true);};
-if(location.search.includes('debug'))window.__wc={game,PIE,player,REP,LUZ,SACO,get pn(){return PNPIE;}};
+if(location.search.includes('debug'))window.__wc={game,PIE,player,REP,LUZ,SACO,renderer,scene,sun,AJ,get composer(){return composer;},get ciudad(){return CIUDAD;},get pn(){return PNPIE;}};

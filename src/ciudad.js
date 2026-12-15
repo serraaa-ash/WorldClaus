@@ -143,10 +143,10 @@ function cinta(A, pts, o0, o1, y, uEsc, vEsc, vOff = 0) {
 /* ---------------- árbol: pino nevado ---------------- */
 function geoPino() {
   const partes = [];
-  const tronco = new THREE.CylinderGeometry(0.11, 0.18, 1.6, 8); tronco.translate(0, 0.8, 0); partes.push([tronco, [0.23, 0.15, 0.1]]);
-  for (let k = 0; k < 5; k++) { const r = 1.9 - k * 0.36, h = 1.7 - k * 0.12; const c = new THREE.ConeGeometry(r, h, 14, 3); const p = c.attributes.position;
+  const tronco = new THREE.CylinderGeometry(0.11, 0.18, 1.6, 6, 1, true); tronco.translate(0, 0.8, 0); partes.push([tronco, [0.23, 0.15, 0.1]]);
+  for (let k = 0; k < 4; k++) { const r = 1.9 - k * 0.42, h = 1.9 - k * 0.15; const c = new THREE.ConeGeometry(r, h, 11, 1); const p = c.attributes.position;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const rr = Math.hypot(x, z); if (rr > 0.05) { const a = Math.atan2(z, x); const f = 1 + Math.sin(a * 7 + k * 2) * 0.12 + Math.sin(a * 13 + y * 3) * 0.06; p.setX(i, x * f); p.setZ(i, z * f); p.setY(i, y - (rr / r) * 0.18); } }
-    c.translate(0, 1.4 + k * 0.82 + h / 2, 0); partes.push([c, [0.06 + k * 0.01, 0.2 + k * 0.015, 0.12]]); }
+    c.translate(0, 1.4 + k * 1.0 + h / 2, 0); partes.push([c, [0.06 + k * 0.01, 0.2 + k * 0.015, 0.12]]); }
   const geos = partes.map(([g, col]) => { g = g.index ? g.toNonIndexed() : g; g.computeVertexNormals(); const n = g.attributes.position.count, cs = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const v = 0.85 + Math.random() * 0.3; cs.set([col[0] * v, col[1] * v, col[2] * v], i * 3); } g.setAttribute('color', new THREE.BufferAttribute(cs, 3)); g.deleteAttribute('uv'); return g; });
   return mergeGeometries(geos);
 }
@@ -285,9 +285,11 @@ export function construirCiudad({ D, E, NOCHE, renderer, bounds, avisar }) {
     for (let t = 0, k = 0; t < nt && k < nt * 4; k++) { const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0); if (dentro(a.p, x, z)) { arboles.push([x, z]); t++; } } }
   if (arboles.length) {
     const mArbol = nocturno(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), NOCHE, 1.15);
-    const im = new THREE.InstancedMesh(geoPino(), mArbol, Math.min(arboles.length, 6000)); const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
-    for (let i = 0; i < im.count; i++) { const [x, z] = arboles[i]; const s = 0.75 + rnd() * 0.7; q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28); m4.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(s, s * (0.9 + rnd() * 0.3), s)); im.setMatrixAt(i, m4); }
-    im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); grupo.add(im);
+    const gp = geoPino(), porZona = new Map(); for (const a of arboles.slice(0, 6000)) { const k = zonaDe(a[0], a[1]); if (!porZona.has(k)) porZona.set(k, []); porZona.get(k).push(a); }
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion();
+    for (const L of porZona.values()) { const im = new THREE.InstancedMesh(gp, mArbol, L.length);
+      L.forEach(([x, z], i) => { const s = 0.75 + rnd() * 0.7; q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6.28); m4.compose(new THREE.Vector3(x, 0, z), q, new THREE.Vector3(s, s * (0.9 + rnd() * 0.3), s)); im.setMatrixAt(i, m4); });
+      im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); grupo.add(im); }
   }
 
   /* ---- guirnaldas de luces de colores cruzando las calles principales ---- */
@@ -298,15 +300,15 @@ export function construirCiudad({ D, E, NOCHE, renderer, bounds, avisar }) {
       let prev = null; for (let i = 0; i <= n; i++) { const t = i / n; const y = h - Math.sin(t * Math.PI) * 1.0; const x = ax + (bx - ax) * t, z = az + (bz - az) * t; if (prev) cables.push(...prev, x, y, z); prev = [x, y, z]; if (i > 0 && i < n) bombillas.push([x, y - 0.1, z]); } } }
   if (bombillas.length) {
     const cols = [new THREE.Color(3, 0.35, 0.35), new THREE.Color(3, 2.3, 0.5), new THREE.Color(0.4, 2.6, 0.8), new THREE.Color(0.6, 1.2, 3.2), new THREE.Color(2.8, 2.6, 2.2)];
-    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ toneMapped: false }), bombillas.length); const m4 = new THREE.Matrix4();
-    bombillas.forEach(([x, y, z], i) => { m4.makeTranslation(x, y, z); im.setMatrixAt(i, m4); im.setColorAt(i, cols[i % cols.length]); });
-    im.computeBoundingSphere(); grupo.add(im);
+    const bg = new THREE.SphereGeometry(0.1, 6, 4), bm = new THREE.MeshBasicMaterial({ toneMapped: false }), porZona = new Map(), m4 = new THREE.Matrix4();
+    bombillas.forEach((b, i) => { const k = zonaDe(b[0], b[2]); if (!porZona.has(k)) porZona.set(k, []); porZona.get(k).push([b, i]); });
+    for (const L of porZona.values()) { const im = new THREE.InstancedMesh(bg, bm, L.length); L.forEach(([[x, y, z], j], i) => { m4.makeTranslation(x, y, z); im.setMatrixAt(i, m4); im.setColorAt(i, cols[j % cols.length]); }); im.computeBoundingSphere(); grupo.add(im); }
+    var bombMat = bm;
     const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(cables, 3));
     grupo.add(new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: '#141414' })));
-    grupo.userData.bombillas = im;
   }
   // parpadeo suave de las guirnaldas
-  let t = 0; const im = grupo.userData.bombillas;
+  let t = 0; const im = typeof bombMat !== 'undefined' ? { material: bombMat } : null;
   return {
     grupo, colision,
     actualizar(dt) { if (!im) return; t += dt; if (Math.floor(t * 1.5) !== Math.floor((t - dt) * 1.5)) { im.material.color.setScalar(0.85 + Math.random() * 0.3); } },
