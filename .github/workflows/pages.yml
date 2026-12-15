@@ -29,9 +29,9 @@ jobs:
         env:
           VITE_CESIUM_TOKEN: ${{ secrets.VITE_CESIUM_TOKEN }}
       # Comprime la geometría de los vehículos con Draco (las texturas no se tocan) solo en la web publicada
-      - name: Comprimir modelos de los vehículos
+      - name: Comprimir modelos 3D
         run: |
-          for f in dist/modelos/*.glb; do
+          for f in dist/modelos/*.glb; do [ -e "$f" ] || continue
             npx --yes @gltf-transform/cli@4 draco "$f" "$f" --method sequential \
               --quantize-position 14 --quantize-normal 10 --quantize-texcoord 14 --quantize-color 10 --quantize-generic 12
           done
