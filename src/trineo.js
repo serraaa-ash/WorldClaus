@@ -350,13 +350,13 @@ export function crearTrineo() {
       // curva vertical: al empezar a subir, los renos de delante suben antes y el trineo va detrás; al bajar, al revés
       D.vyL += (vy - D.vyL) * Math.min(1, dt * 0.9);
       const cvObj = Math.max(-1, Math.min(1, (vy - D.vyL) / 9 + vy / 40)) * (0.35 + 0.65 * Math.max(sv, aire));
-      D.cv += (cvObj - D.cv) * Math.min(1, dt * 3);
+      D.cv += ((cvObj < 0 ? cvObj * aire : cvObj) - D.cv) * Math.min(1, dt * 3);   // cerca del suelo no se curvan hacia abajo
       if (pn) pn.animar(dt, giro, vel);
       const ritmo = 1.4 + Math.min(2.6, v * 0.05);
       for (const w of ruedas) w.rotation.x += vel * dt / 0.45;
       if (api.renosNuevos) {
         // el tiro se curva hacia el lado del giro y hacia arriba o abajo: cada reno va por su sitio en la curva y mira hacia ella
-        const K = 0.05, KV = 0.03, Z0 = 1.4;
+        const K = 0.05, KV = 0.025, Z0 = 1.4;
         api.renosNuevos.forEach((r, i) => {
           const d = r.z0 - Z0, off = -curva * K * d * d, pend = -2 * curva * K * d;
           const offY = D.cv * KV * d * d, pendY = 2 * D.cv * KV * d;
