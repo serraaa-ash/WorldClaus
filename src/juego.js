@@ -511,17 +511,27 @@ function stepPlayer(dt){if(!game.started)return 0;
   const up=keys.KeyW||keys.ArrowUp||touch.G,down=keys.KeyS||keys.ArrowDown||touch.B,left=keys.KeyA||keys.ArrowLeft||touch.L,right=keys.KeyD||keys.ArrowRight||touch.R;
   const rise=keys.Space,sink=keys.ShiftLeft||keys.ShiftRight;
   const target=(up?FLY.vmax:0)-(down?FLY.vmax*0.35:0);player.speed+=clamp(target-player.speed,-FLY.acc*1.5*dt,FLY.acc*dt);
-  const steer=(right?1:0)-(left?1:0);player.steer=lerp(player.steer,steer,Math.min(1,dt*4));player.h+=steer*FLY.turn*dt;player.bank=lerp(player.bank,steer*0.3*Math.min(1,Math.abs(player.speed)/10),Math.min(1,dt*3));
+  const steer=clamp((right?1:0)-(left?1:0)+MANDO.sx,-1,1);player.steer=lerp(player.steer,steer,Math.min(1,dt*4));player.h+=steer*FLY.turn*dt;player.bank=lerp(player.bank,steer*0.3*Math.min(1,Math.abs(player.speed)/10),Math.min(1,dt*3));
   player.pitch=lerp(player.pitch,clamp(player.vy*0.025,-0.25,0.25),Math.min(1,dt*3));
-  player.vy=lerp(player.vy,(rise?FLY.climb:0)-(sink?FLY.climb:0),Math.min(1,dt*4));
+  player.vy=lerp(player.vy,clamp((rise?1:0)-(sink?1:0)+MANDO.sy,-1,1)*FLY.climb,Math.min(1,dt*2.5));
   const fx=Math.cos(player.h),fz=Math.sin(player.h);prevX=player.x;prevZ=player.z;
   player.vx=fx*player.speed;player.vz=fz*player.speed;player.x+=player.vx*dt;player.z+=player.vz*dt;player.y+=player.vy*dt;
   if(player.y<player.gy){player.y=player.gy;if(player.vy<0)player.vy=0;}   // las ruedas se apoyan en el suelo o en los tejados
   player.acc=0;return player.speed;}
 // altura de lo que hay debajo (suelo o tejado), medida unas 15 veces por segundo
 function updateGround(dt){if(!calibrated)return;groundT+=dt;if(groundT<1/15)return;groundT=0;const y=groundAt(player.x,player.z,player.y+3);if(y!==null)player.gy=y;}
-function placePlayerMesh(dt){if(LUZ.fase==='tunel')return;pg.position.set(player.x,player.y,player.z);pg.rotation.set(0,Math.PI/2-player.h,0);TRINEO.grupo.rotation.set(-player.pitch,0,-player.bank);
-  TRINEO.animar(dt,player.speed,player.steer);}
+// cómo se ve el trineo: cabeceo y alabeo con muelles (con algo de rebote), y en el aire sube y baja despacio
+// como si flotara; volando rápido, pequeñas turbulencias
+const VIS={t:0,p:0,pv:0,b:0,bv:0,y:0};
+function placePlayerMesh(dt){if(LUZ.fase==='tunel')return;const d=Math.min(dt,0.05);VIS.t+=d;const T=VIS.t;
+  const alt=player.y-player.gy,aire=clamp((alt-0.4)/2.5,0,1),v=Math.abs(player.speed),sv=clamp(v/30,0,1);
+  const tp=clamp(player.vy*0.03,-0.38,0.38),kp=7,kb=6;VIS.pv+=((tp-VIS.p)*kp-VIS.pv*2*0.4*Math.sqrt(kp))*d;VIS.p+=VIS.pv*d;
+  const tb=player.steer*0.34*clamp(v/10,0,1);VIS.bv+=((tb-VIS.b)*kb-VIS.bv*2*0.35*Math.sqrt(kb))*d;VIS.b+=VIS.bv*d;
+  const n=(a,o)=>Math.sin(T*a+o)+Math.sin(T*a*1.73+o*2.1+1.3)*0.5;
+  const bob=aire*(Math.sin(T*1.45)*0.26*(1-sv*0.7)+n(2.2,0)*0.07*sv);VIS.y=lerp(VIS.y,bob,Math.min(1,d*6));
+  const roll=aire*(Math.sin(T*0.9+0.5)*0.035*(1-sv)+n(3.0,1)*0.014*sv),cab=aire*(Math.sin(T*1.45+0.9)*0.03*(1-sv)+n(1.8,2)*0.012*sv);
+  pg.position.set(player.x,player.y+VIS.y,player.z);pg.rotation.set(0,Math.PI/2-player.h,0);TRINEO.grupo.rotation.set(-(VIS.p+cab),0,-(VIS.b+roll));
+  TRINEO.animar(dt,player.speed,player.steer,player.vy,aire);}
 
 /* sonido: cascabeles y viento (los archivos que pasó Antonio, en bucle). Solo suenan cuando el trineo se mueve */
 const AUD={ctx:null,sal:null,on:true,b:{},n:{},fx:null};try{AUD.on=localStorage.getItem(PFX+'sonido')!=='off';}catch(_){}
@@ -565,14 +575,18 @@ function dondeEstoy(){if(!game.started)return false;const now=performance.now();
 let lastKind='';function setKind(k){if(k!==lastKind){lastKind=k;$('plaqueKind').textContent=k;}}
 let lastStreet='';function setStreet(n,on){if(n!==lastStreet){lastStreet=n;$('street').textContent=n;}$('plaque').classList.toggle('off',!on);}
 
-/* cámara: persecución con muelle amortiguado, primera persona y aérea libre; arrastrar para mirar */
+/* cámara: persecución con muelle amortiguado, primera persona y aérea libre; el ratón mueve la cámara y clic + arrastrar dirige */
 const camPos=new THREE.Vector3(),camLook=new THREE.Vector3();let camInit=false,introA=0;
 const look={yaw:0,pitch:0,zoom:0,drag:false,lx:0,ly:0,idle:9};
 const AER0={yaw:0,pitch:1.05,dist:90},aer={...AER0,base:null};
-canvas.addEventListener('pointerdown',e=>{if(!game.started)return;look.drag=true;look.lx=e.clientX;look.ly=e.clientY;look.idle=0;try{canvas.setPointerCapture(e.pointerId);}catch(_){}});
-canvas.addEventListener('pointermove',e=>{if(!look.drag)return;const dx=(e.clientX-look.lx)*AJ.sens,dy=(e.clientY-look.ly)*AJ.sens*(AJ.invertir?-1:1);look.lx=e.clientX;look.ly=e.clientY;
-  if(game.cam===2){aer.yaw-=dx*0.006;aer.pitch=clamp(aer.pitch+dy*0.004,0.3,1.53);}else{look.yaw-=dx*0.0065;look.pitch=clamp(look.pitch+dy*0.0045,-0.9,1.2);}look.idle=0;});
-const endDrag=()=>{look.drag=false;look.idle=0;};canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
+const MANDO={activo:false,x0:0,y0:0,sx:0,sy:0};   // clic + arrastrar: mando del trineo
+canvas.addEventListener('pointerdown',e=>{if(!game.started||e.button!==0||e.pointerType==='touch')return;MANDO.activo=true;MANDO.x0=e.clientX;MANDO.y0=e.clientY;MANDO.sx=0;MANDO.sy=0;try{canvas.setPointerCapture(e.pointerId);}catch(_){}});
+canvas.addEventListener('pointermove',e=>{if(!game.started||game.pausa)return;
+  if(MANDO.activo){MANDO.sx=clamp((e.clientX-MANDO.x0)/140,-1,1);MANDO.sy=clamp(-(e.clientY-MANDO.y0)/110,-1,1);return;}
+  // sin clic: el ratón mueve la cámara
+  const dx=(e.movementX||0)*AJ.sens,dy=(e.movementY||0)*AJ.sens*(AJ.invertir?-1:1);if(!dx&&!dy)return;
+  if(game.cam===2){aer.yaw-=dx*0.005;aer.pitch=clamp(aer.pitch+dy*0.0035,0.3,1.53);}else{look.yaw=clamp(look.yaw-dx*0.005,-2.6,2.6);look.pitch=clamp(look.pitch+dy*0.0035,-0.6,1.0);}look.idle=0;});
+const endDrag=()=>{MANDO.activo=false;MANDO.sx=0;MANDO.sy=0;};canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);canvas.addEventListener('pointerleave',()=>{look.idle=0;});
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(game.cam===2)aer.dist=clamp(aer.dist*Math.exp(e.deltaY*0.0012),15,900);else look.zoom=clamp(look.zoom+e.deltaY*0.006,-4,25);},{passive:false});
 canvas.addEventListener('dblclick',()=>{look.yaw=0;look.pitch=0;look.zoom=0;Object.assign(aer,AER0);});
 const camRig={yaw:0,yv:0,f:1};const camRay=new THREE.Raycaster();camRay.firstHitOnly=true;const _cr0=new THREE.Vector3(),_crd=new THREE.Vector3();const _Y=new THREE.Vector3(0,1,0);
@@ -582,12 +596,12 @@ function foco(){if((game.aPie||game.secuencia&&!game.secuencia.frenar)&&PNPIE){P
     if(game.aPie){_fo.h=PIE.h;_fo.gy=PIE.gy;}else{_fo.h=player.h;_fo.gy=player.gy;}_fo.x=_fv.x;_fo.y=_fv.y;_fo.z=_fv.z;return _fo;}
   _fo.x=player.x;_fo.y=player.y;_fo.z=player.z;_fo.h=player.h;_fo.gy=player.gy;return _fo;}
 function updateCamera(dt,fs){const P=foco(),aPie=game.aPie||(game.secuencia&&!game.secuencia.frenar);const fx=Math.cos(P.h),fz=Math.sin(P.h);let px,py,pz,lx,ly,lz;const y0=P.y;
-  look.idle+=dt;const held=keys.KeyQ||keys.KeyE||keys.KeyB;
-  if(!look.drag&&!held&&look.idle>1.6&&game.cam!==2){const k=Math.min(1,dt*(Math.abs(fs)>2?2.0:0.5));look.yaw=lerp(look.yaw,0,k);look.pitch=lerp(look.pitch,0,k);}
-  let yawUse=look.yaw;if(keys.KeyQ)yawUse=Math.PI*0.5;if(keys.KeyE)yawUse=-Math.PI*0.5;if(keys.KeyB)yawUse=Math.PI;
+  look.idle+=dt;const held=keys.KeyB;
+  if(!held&&look.idle>2.5&&game.cam!==2){const k=Math.min(1,dt*(Math.abs(fs)>2?1.2:0.3));look.yaw=lerp(look.yaw,0,k);look.pitch=lerp(look.pitch,0,k);}
+  let yawUse=look.yaw;if(keys.KeyB)yawUse=Math.PI;
   if(!game.started){introA+=dt*0.08;const r=30;px=P.x+Math.cos(introA)*r;pz=P.z+Math.sin(introA)*r;py=y0+10;lx=P.x;ly=y0;lz=P.z;}
   else if(game.cam===0){const e=angDiff(camRig.yaw,P.h+yawUse);
-    if(look.drag||held){camRig.yaw+=e*Math.min(1,dt*12);camRig.yv=0;}else{const K=3.2;camRig.yv+=(K*K*e-2*K*camRig.yv)*dt;camRig.yv=clamp(camRig.yv,-3,3);camRig.yaw+=camRig.yv*dt;}
+    if(look.idle<0.4||held){camRig.yaw+=e*Math.min(1,dt*12);camRig.yv=0;}else{const K=3.2;camRig.yv+=(K*K*e-2*K*camRig.yv)*dt;camRig.yv=clamp(camRig.yv,-3,3);camRig.yaw+=camRig.yv*dt;}
     const dist=(aPie?5.5:12)+look.zoom+(aPie?0:clamp(Math.abs(fs)-15,0,60)*0.04),pa=(aPie?0.28:0.24)+look.pitch,a=camRig.yaw+Math.PI;
     px=P.x+Math.cos(a)*dist*Math.cos(pa);pz=P.z+Math.sin(a)*dist*Math.cos(pa);py=y0+2.2+Math.sin(pa)*dist;
     lx=P.x+Math.cos(camRig.yaw)*(aPie?1.5:5);ly=y0+(aPie?1.3:1.4);lz=P.z+Math.sin(camRig.yaw)*(aPie?1.5:5);}   // mira hacia los renos
@@ -796,7 +810,7 @@ function updatePie(dt){if(!PNPIE)return;colgarSaco(dt);if(!game.aPie||game.secue
     const up=keys.KeyW||keys.ArrowUp||touch.G,down=keys.KeyS||keys.ArrowDown||touch.B,left=keys.KeyA||keys.ArrowLeft||touch.L,right=keys.KeyD||keys.ArrowRight||touch.R;
     const corre=keys.ShiftLeft||keys.ShiftRight;const vmax=PIE.aire?7:(corre?8.5:3.4);
     PIE.vel+=clamp((up?vmax:0)-(down?2.2:0)-PIE.vel,-16*dt,9*dt);
-    const st=(right?1:0)-(left?1:0);PIE.h+=st*2.6*dt;PIE.giro=lerp(PIE.giro,st,Math.min(1,dt*6));
+    const st=clamp((right?1:0)-(left?1:0)+MANDO.sx,-1,1);PIE.h+=st*2.6*dt;PIE.giro=lerp(PIE.giro,st,Math.min(1,dt*6));
     const nx=PIE.x+Math.cos(PIE.h)*PIE.vel*dt,nz=PIE.z+Math.sin(PIE.h)*PIE.vel*dt;
     const top=calibrated?groundAt(nx,nz,PIE.y+80,300):null;
     if(top!==null&&top>PIE.y+0.75){PIE.vel*=0.2;}   // una pared: hay que saltar o volar

@@ -237,7 +237,10 @@ export function crearTrineo() {
   const riendas = [];
   for (const s of [1, -1]) riendas.push(tubo([[s * 0.12, 1.165, 0.1], [s * 0.18, 1.18, 0.9], [s * 0.3, 1.32, 2.0], [s * 0.36, 1.48, 3.2]], 0.008, M.correa, grupo, 40));
 
-  let t = 0, pn = null, nuevos = null, curva = 0, manos = null;
+  let t = 0, pn = null, nuevos = null, caja = null, curva = 0, manos = null;
+  // estado de los muelles: curva vertical del tiro y balanceo del trineo
+  const D = { vyL: 0, cv: 0, sx: 0, svx: 0, sy: 0, svy: 0, syaw: 0, svyaw: 0, sroll: 0, svroll: 0, spit: 0, svpit: 0 };
+  const muelle = (k, z, x, v, obj, dt) => { const a = (obj - x) * k - v * 2 * z * Math.sqrt(k); v += a * dt; return [x + v * dt, v]; };
   const _v = new THREE.Vector3(), _w = new THREE.Vector3();
   function tuboDe(m, pts, r, seg) { m.geometry.dispose(); m.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), seg, r, 6, false); }
   // punto de un reno (en su sistema) pasado al del trineo
@@ -245,7 +248,7 @@ export function crearTrineo() {
   function rehacerCorreas() {
     const R = api.renosNuevos, C = api.correas;
     // tiro central: pasa por el centro de cada pareja
-    const tiro = [new THREE.Vector3(0, 0.85, 1.4)];
+    caja.updateMatrix(); const tiro = [new THREE.Vector3(0, 0.85, 1.4).applyMatrix4(caja.matrix)];
     for (let k = 0; k < 4; k++) { const a = enTrineo(R[2 * k], 0, 1.0, 0.5), b = enTrineo(R[2 * k + 1], 0, 1.0, 0.5); tiro.push(a.add(b).multiplyScalar(0.5)); }
     tiro.push(enTrineo(R[8], 0, 1.02, 0.5));
     tuboDe(C.tiro, tiro, 0.018, 60);
@@ -282,10 +285,10 @@ export function crearTrineo() {
       nuevos = new THREE.Group(); grupo.add(nuevos);
       sled.rotation.y = Math.PI / 2; sled.scale.setScalar(0.6); sled.position.y = 1.135;
       sled.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; const m = o.material; if (m && m.name === 'Gold') { m.metalness = 0.85; m.roughness = 0.35; } } });
-      nuevos.add(sled);
+      caja = api.caja = new THREE.Group(); nuevos.add(caja); caja.add(sled);
       // Papá Noel en el asiento acolchado
-      grupo.add(asiento); asiento.position.set(0, 1.335 - 1.64, -0.13 + 0.36); api.ojos.set(0.07, 1.98 + asiento.position.y, -0.45 + asiento.position.z);
-      for (const f of faroles) { nuevos.add(f); f.position.set(Math.sign(f.position.x) * 0.62, 1.55, 0.95); }
+      caja.add(asiento); asiento.position.set(0, 1.335 - 1.64, -0.13 + 0.36); api.ojos.set(0.07, 1.98 + asiento.position.y, -0.45 + asiento.position.z);
+      for (const f of faroles) { caja.add(f); f.position.set(Math.sign(f.position.x) * 0.62, 1.55, 0.95); }
       // renos: cuatro parejas y Rudolph en cabeza. Cada uno lleva su cincha y su collar
       const sitio = api.sitios = []; for (let k = 0; k < 4; k++) for (const x of [0.5, -0.5]) sitio.push([x, 2.6 + k * 1.9]); sitio.push([0, 2.6 + 4 * 1.9]);
       api.renosNuevos = sitio.map(([x, z], i) => {
@@ -320,44 +323,61 @@ export function crearTrineo() {
       regalos.updateMatrixWorld(true);
       let saco = null; const resto = [];
       regalos.traverse(o => { if (o.isMesh) { o.castShadow = true; (/Sack/i.test(o.name) || /Sack/i.test(o.parent && o.parent.name) ? (saco = saco || o) : resto.push(o)); } });
-      const paquetes = new THREE.Group(); paquetes.position.set(0, 1.46, -0.97); nuevos.add(paquetes);
+      const paquetes = new THREE.Group(); paquetes.position.set(0, 1.46, -0.97); caja.add(paquetes);
       if (saco) {
         // el saco cuelga de un pivote en su boca: así se puede coger por ahí y que cuelgue
         const pieza = saco.clone(); pieza.applyMatrix4(saco.parent.matrixWorld); const bb = new THREE.Box3().setFromObject(pieza), c = bb.getCenter(new THREE.Vector3());
         const alto = bb.max.y - bb.min.y, boca = alto * 0.9;
         pieza.position.sub(new THREE.Vector3(c.x, bb.min.y + boca, c.z));
         const sacoG = new THREE.Group(); sacoG.add(pieza); const esc = 0.95;
-        sacoG.scale.setScalar(esc); sacoG.position.set(0, 1.4 + boca * esc, -0.98); nuevos.add(sacoG);
+        sacoG.scale.setScalar(esc); sacoG.position.set(0, 1.4 + boca * esc, -0.98); caja.add(sacoG);
         api.saco = sacoG; api.sacoSitio = { pos: sacoG.position.clone(), esc, boca: boca * esc };
       }
       const cajas = [[0.42, -0.62, 0.4, 0.5], [-0.44, -0.66, -0.3, 0.46], [0.4, -1.3, 1.1, 0.42], [-0.42, -1.28, 2.2, 0.4]];
       resto.slice(0, cajas.length).forEach((o, i) => {
         const [x, z, ry, sc] = cajas[i]; const p = o.clone(); p.applyMatrix4(o.parent.matrixWorld); const bb = new THREE.Box3().setFromObject(p), c = bb.getCenter(new THREE.Vector3());
-        p.position.sub(new THREE.Vector3(c.x, bb.min.y, c.z)); const g = new THREE.Group(); g.add(p); g.scale.setScalar(sc); g.position.set(x, 1.4, z); g.rotation.y = ry; nuevos.add(g);
+        p.position.sub(new THREE.Vector3(c.x, bb.min.y, c.z)); const g = new THREE.Group(); g.add(p); g.scale.setScalar(sc); g.position.set(x, 1.4, z); g.rotation.y = ry; caja.add(g);
       });
       api.plantillasRegalo = resto.filter(o => /Box/i.test(o.name)).map(o => { const p = o.clone(); p.applyMatrix4(o.parent.matrixWorld); const bb = new THREE.Box3().setFromObject(p), c = bb.getCenter(new THREE.Vector3()); p.position.sub(c); return p; });
       return true;
     },
     verPapaNoel(v) { (pn ? pn.grupo : santa.grupo).visible = v; },
     // vel en m/s; giro -1..1; quieto: los renos se quedan de pie
-    animar(dt, vel, giro = 0) {
-      t += dt;
-      const v = Math.abs(vel), fuerza = Math.min(1, Math.max(0, (v - 0.3) / 4));
+    animar(dt, vel, giro = 0, vy = 0, aire = 0) {
+      t += dt; dt = Math.min(dt, 0.05);
+      const v = Math.abs(vel), fuerza = Math.min(1, Math.max(0, (v - 0.3) / 4)), sv = Math.min(1, v / 30);
       curva += (giro * Math.min(1, v / 12) - curva) * Math.min(1, dt * 2.2);
+      // curva vertical: al empezar a subir, los renos de delante suben antes y el trineo va detrás; al bajar, al revés
+      D.vyL += (vy - D.vyL) * Math.min(1, dt * 0.9);
+      const cvObj = Math.max(-1, Math.min(1, (vy - D.vyL) / 9 + vy / 40)) * (0.35 + 0.65 * Math.max(sv, aire));
+      D.cv += (cvObj - D.cv) * Math.min(1, dt * 3);
       if (pn) pn.animar(dt, giro, vel);
       const ritmo = 1.4 + Math.min(2.6, v * 0.05);
       for (const w of ruedas) w.rotation.x += vel * dt / 0.45;
       if (api.renosNuevos) {
-        // el tiro se curva hacia el lado del giro: cada reno va por su sitio en la curva y mira hacia ella
-        const K = 0.05, Z0 = 1.4;
-        for (const r of api.renosNuevos) {
+        // el tiro se curva hacia el lado del giro y hacia arriba o abajo: cada reno va por su sitio en la curva y mira hacia ella
+        const K = 0.05, KV = 0.03, Z0 = 1.4;
+        api.renosNuevos.forEach((r, i) => {
           const d = r.z0 - Z0, off = -curva * K * d * d, pend = -2 * curva * K * d;
-          r.grupo.position.set(r.x0 * Math.cos(Math.atan(pend)) + off, 0, r.z0 - Math.abs(off) * 0.12);
-          r.grupo.rotation.set(0, Math.atan(pend), -curva * 0.12 * fuerza);
+          const offY = D.cv * KV * d * d, pendY = 2 * D.cv * KV * d;
+          // cada reno va a su ritmo: en el aire galopa dando saltos, unos arriba y otros abajo
+          const fase = t * ritmo * Math.PI * 2 * 0.7 + i * 1.37;
+          const salto = Math.sin(fase) * (0.05 + 0.13 * aire) * fuerza + Math.sin(t * 1.3 + i * 2.1) * 0.06 * aire * (1 - fuerza);
+          r.grupo.position.set(r.x0 * Math.cos(Math.atan(pend)) + off + Math.sin(t * 0.8 + i) * 0.05 * aire, offY + salto, r.z0 - Math.abs(off) * 0.12 - Math.abs(offY) * 0.1);
+          r.grupo.rotation.set(-Math.atan(pendY) - Math.cos(fase) * 0.06 * fuerza * aire, Math.atan(pend), -curva * 0.12 * fuerza);
           r.animar(dt, ritmo * 0.7, fuerza, -curva);
-        }
-        if (api.correas) rehacerCorreas();
+        });
       }
+      // el trineo cuelga del tiro: se abre hacia fuera en las curvas, se queda un poco atrás al subir y rebota
+      if (caja) {
+        [D.sx, D.svx] = muelle(5, 0.35, D.sx, D.svx, curva * 0.35 * sv, dt);
+        [D.syaw, D.svyaw] = muelle(6, 0.4, D.syaw, D.svyaw, -curva * 0.1 * sv, dt);
+        [D.sroll, D.svroll] = muelle(7, 0.3, D.sroll, D.svroll, -curva * 0.12 * sv, dt);
+        [D.sy, D.svy] = muelle(8, 0.3, D.sy, D.svy, -D.cv * 0.35 + Math.sin(t * ritmo * Math.PI * 1.4) * 0.03 * fuerza * aire, dt);
+        [D.spit, D.svpit] = muelle(7, 0.35, D.spit, D.svpit, D.cv * 0.08, dt);
+        caja.position.set(D.sx, D.sy, 0); caja.rotation.set(-D.spit, D.syaw, D.sroll);
+      }
+      if (api.correas) rehacerCorreas();
       for (const r of renos) {
         r.cuerpo.position.y = Math.sin(t * ritmo * Math.PI * 2) * 0.05 * fuerza;
         r.cuerpo.rotation.x = Math.sin(t * ritmo * Math.PI * 2 + 0.6) * 0.04 * fuerza;
