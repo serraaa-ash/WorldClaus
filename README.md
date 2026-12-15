@@ -1,6 +1,6 @@
 # WorldClaus
 
-Juego navideño en el navegador sobre calles reales de cualquier sitio del mundo (las de España salen primero en el buscador). La ciudad es la de Google (Photorealistic 3D Tiles), pintada de noche y con nieve, y las calles, semáforos y farolas salen de OpenStreetMap. Parte del código de WorldDrive.
+Juego navideño en el navegador del mapa del mundo entero. El modelo es de Google (Photorealistic 3D Tiles), pintada de noche y con nieve, y las calles, semáforos y farolas salen de OpenStreetMap. Parte del código de WorldDrive.
 
 ## Estado
 
