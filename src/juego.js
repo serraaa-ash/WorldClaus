@@ -11,6 +11,8 @@ import { crearTrineo } from './trineo.js';
 import { montarPapaNoel } from './papanoel.js';
 import { prepararReno } from './renos.js';
 import { prepararPapaNoelPie, crearPapaNoelPie } from './papanoel-pie.js';
+import { crearPortal, crearTunel, zumbido } from './hiperespacio.js';
+import { construirCiudad } from './ciudad.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -72,7 +74,7 @@ const canvas=$('c');
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,logarithmicDepthBuffer:true,powerPreference:'high-performance'});
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
-const scene=new THREE.Scene();let composer=null;
+const scene=new THREE.Scene();let composer=null,renderPass=null;
 const camera=new THREE.PerspectiveCamera(62,1,0.3,4000);
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(window.__tiles)window.__tiles.setResolutionFromRenderer(camera,renderer);}
 addEventListener('resize',resize);
@@ -148,7 +150,7 @@ function ponerNoche(m,lit){if(!m||m.userData.noche)return;m.userData.noche=true;
 /* =========================================================
    GOOGLE PHOTOREALISTIC 3D TILES
    ========================================================= */
-let tiles=null,groundDY=0,calibrated=false,tilesT0=0;
+let tiles=null,groundDY=0,calibrated=false,tilesT0=0,CIUDAD=null;
 const tilesRoot=new THREE.Group();scene.add(tilesRoot);
 const MAXANI=renderer.capabilities.getMaxAnisotropy();
 function setupTiles(apiKey){
@@ -501,7 +503,8 @@ let prevX=player.x,prevZ=player.z,groundT=0;
 const FLY={vmax:AJ.vmax/3.6,acc:20,climb:16,turn:1.5};
 function stepPlayer(dt){if(!game.started)return 0;
   if(game.pausa)return player.speed;
-  if(game.aPie||game.secuencia||LUZ.activa){// sin Papá Noel a los mandos el trineo se para y se queda flotando (o viene a buscarte)
+  if(LUZ.activa){if(LUZ.fase==='tunel')return player.speed;const fx=Math.cos(player.h),fz=Math.sin(player.h);player.x+=fx*player.speed*dt;player.z+=fz*player.speed*dt;player.y+=player.vy*dt;if(player.y<player.gy)player.y=player.gy;player.pitch=lerp(player.pitch,clamp(player.vy*0.02,-0.2,0.2),Math.min(1,dt*3));return player.speed;}
+  if(game.aPie||game.secuencia){// sin Papá Noel a los mandos el trineo se para y se queda flotando (o viene a buscarte)
     if(game.autopiloto)return autopiloto(dt);
     player.speed+=clamp(-player.speed,-FLY.acc*2*dt,FLY.acc*2*dt);player.vy=lerp(player.vy,0,Math.min(1,dt*3));player.steer=lerp(player.steer,0,Math.min(1,dt*4));
     player.bank=lerp(player.bank,0,Math.min(1,dt*3));player.pitch=lerp(player.pitch,0,Math.min(1,dt*3));
@@ -518,7 +521,7 @@ function stepPlayer(dt){if(!game.started)return 0;
   player.acc=0;return player.speed;}
 // altura de lo que hay debajo (suelo o tejado), medida unas 15 veces por segundo
 function updateGround(dt){if(!calibrated)return;groundT+=dt;if(groundT<1/15)return;groundT=0;const y=groundAt(player.x,player.z,player.y+3);if(y!==null)player.gy=y;}
-function placePlayerMesh(dt){pg.position.set(player.x,player.y,player.z);pg.rotation.set(0,Math.PI/2-player.h,0);TRINEO.grupo.rotation.set(-player.pitch,0,-player.bank);
+function placePlayerMesh(dt){if(LUZ.fase==='tunel')return;pg.position.set(player.x,player.y,player.z);pg.rotation.set(0,Math.PI/2-player.h,0);TRINEO.grupo.rotation.set(-player.pitch,0,-player.bank);
   TRINEO.animar(dt,player.speed,player.steer);}
 
 /* sonido: cascabeles y viento (los archivos que pasó Antonio, en bucle). Solo suenan cuando el trineo se mueve */
@@ -599,7 +602,7 @@ function updateCamera(dt,fs){const P=foco(),aPie=game.aPie||(game.secuencia&&!ga
   {const qf=QUAL[qi].far,wf=game.started?Math.max(qf,(game.cam===2?aer.dist:P.y-P.gy)*8+1500):qf;if(camera.far!==wf){camera.far=wf;camera.updateProjectionMatrix();scene.fog.far=wf*0.95;scene.fog.near=wf*(wf>qf?0.75:0.55);}}
   TRINEO.verPapaNoel(game.santaSentado&&!(game.cam===1&&game.started&&!game.aPie&&!game.secuencia));if(PNPIE)PNPIE.grupo.children[0].visible=!(game.cam===1&&aPie);{const nr=game.cam===1&&game.started?0.05:0.3;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix();}}   // desde los ojos de Papá Noel no se le ve a él
   camera.position.copy(camPos);camera.up.copy(_Y);camera.lookAt(camLook);
-  const fov=AJ.fov+(game.cam!==2&&!game.aPie?clamp(Math.abs(fs)-12,0,45)*0.16:0);if(Math.abs(camera.fov-fov)>0.05){camera.fov=lerp(camera.fov,fov,Math.min(1,dt*3));camera.updateProjectionMatrix();}
+  const fov=AJ.fov+(game.cam!==2&&!game.aPie?clamp(Math.abs(fs)-12,0,45)*0.16:0)+(LUZ.fase==='entrada'?clamp(LUZ.t*25,0,30):0);if(Math.abs(camera.fov-fov)>0.05){camera.fov=lerp(camera.fov,fov,Math.min(1,dt*3));camera.updateProjectionMatrix();}
   sky.position.copy(camera.position);}
 
 /* calidad: resolución, detalle del modelo de Google y distancia */
@@ -612,7 +615,7 @@ function cycleQuality(){qi=(qi+1)%QUAL.length;dyn=1;try{localStorage.setItem(PFX
 applyQuality();
 
 /* atribución obligatoria de Google */
-function updateAttribution(){if(!tiles)return;let txt='';try{const a=tiles.getAttributions?tiles.getAttributions():[];txt=a.filter(x=>x.type==='string').map(x=>x.value).join(' · ');}catch(_){}
+function updateAttribution(){if(!tiles)return;if(CIUDAD){$('attr').textContent='Calles y edificios: © colaboradores de OpenStreetMap';return;}let txt='';try{const a=tiles.getAttributions?tiles.getAttributions():[];txt=a.filter(x=>x.type==='string').map(x=>x.value).join(' · ');}catch(_){}
   $('attr').textContent='Google'+(txt?' · '+txt:'')+' · Calles y GPS: © OpenStreetMap';}
 
 /* =========================================================
@@ -819,19 +822,35 @@ function updateChispas(dt){for(let i=0;i<CH_N;i++){if(chT[i]<=0)continue;chT[i]-
 
 /* ---------- regalos: E lanza uno (desde el trineo o desde el saco) ---------- */
 const VOLANDO=[];let regaloT=0;
-function nuevoRegalo(){const pl=TRINEO.plantillasRegalo;let m;if(pl&&pl.length){m=pl[Math.floor(Math.random()*pl.length)].clone();m.scale.setScalar(0.55);}
+function nuevoRegalo(){const pl=TRINEO.plantillasRegalo;let m;if(pl&&pl.length){m=pl[Math.floor(Math.random()*pl.length)].clone();m.scale.setScalar(0.9);}
   else{m=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.3,0.35),new THREE.MeshStandardMaterial({color:'#c3171f',roughness:0.5}));}
   const g=new THREE.Group();g.add(m);g.traverse(o=>{if(o.isMesh)o.castShadow=true;});scene.add(g);return g;}
-function lanzarRegalo(){if(!game.started||game.pausa||game.secuencia||LUZ.activa||regaloT>0)return;regaloT=0.35;
-  const desde=new THREE.Vector3();if(game.aPie&&PNPIE){PNPIE.grupo.getWorldPosition(desde);desde.y+=1.7;}else if(TRINEO.saco){TRINEO.saco.getWorldPosition(desde);}else desde.set(player.x,player.y+2,player.z);
-  const ob=REP.activo?objetivoCerca():null;let hasta;
-  if(ob)hasta=new THREE.Vector3(ob.cx,(ob.techo??player.gy+6)+0.3,ob.cz);
-  else{const a=game.aPie?PIE:player;const h=a.h;const gy=game.aPie?PIE.gy:player.gy;hasta=new THREE.Vector3(a.x+Math.cos(h)*10,gy+0.2,a.z+Math.sin(h)*10);}
-  const d=desde.distanceTo(hasta),T=clamp(d/16,0.6,1.8);VOLANDO.push({g:nuevoRegalo(),a:desde,b:hasta,t:0,T,ob,vida:8,giro:new THREE.Vector3(Math.random()*6,Math.random()*6,Math.random()*6)});sonar('lanzar');}
-function updateRegalos(dt){regaloT-=dt;for(let i=VOLANDO.length-1;i>=0;i--){const r=VOLANDO[i];
-  if(r.t<r.T){r.t+=dt;const k=Math.min(1,r.t/r.T);r.g.position.lerpVectors(r.a,r.b,k);r.g.position.y+=Math.sin(k*Math.PI)*Math.max(3,r.a.distanceTo(r.b)*0.3);r.g.rotation.x+=r.giro.x*dt;r.g.rotation.y+=r.giro.y*dt;
-    chispas(r.g.position,2,0xffd36b,0.6);if(k>=1){r.g.rotation.set(0,Math.random()*6,0);if(r.ob&&!r.ob.hecho)entregar(r.ob,r.g.position);}}
-  else{r.vida-=dt;if(r.vida<1)r.g.scale.setScalar(Math.max(0.001,r.vida));if(r.vida<=0){scene.remove(r.g);VOLANDO.splice(i,1);}}}}
+// el regalo sale del saco con la velocidad del que lo lanza y cae con gravedad; si hay una casa del reparto cerca,
+// se calcula el tiro para que caiga justo en su tejado. Rebota un par de veces y se queda quieto en el suelo
+const GRAV=18,_gv=new THREE.Vector3(),_gp=new THREE.Vector3();
+function lanzarRegalo(){if(!game.started||game.pausa||game.secuencia||LUZ.activa||regaloT>0)return;regaloT=0.3;
+  const p0=new THREE.Vector3();if(TRINEO.saco)TRINEO.saco.getWorldPosition(p0);else p0.set(player.x,player.y+2,player.z);p0.y+=0.6;
+  const a=game.aPie?PIE:player,fx=Math.cos(a.h),fz=Math.sin(a.h);
+  const ob=REP.activo&&!REP.fin?objetivoCerca():null;const v=new THREE.Vector3();
+  if(ob){const t=new THREE.Vector3(ob.cx,(ob.techo??player.gy+6)+0.4,ob.cz);const T=clamp(p0.distanceTo(t)/20,0.8,1.8);
+    v.copy(t).sub(p0).divideScalar(T);v.y+=0.5*GRAV*T;}
+  else if(game.aPie){v.set(fx*(7+Math.max(0,PIE.vel)),6.5+Math.max(0,PIE.vy),fz*(7+Math.max(0,PIE.vel)));}
+  else{v.set(player.vx*0.85-fx*2,player.vy+2.5,player.vz*0.85-fz*2);}
+  const g=nuevoRegalo();g.position.copy(p0);
+  VOLANDO.push({g,v,ob,quieto:false,vida:12,giro:new THREE.Vector3((Math.random()-0.5)*8,(Math.random()-0.5)*8,(Math.random()-0.5)*8),bote:0,sueloT:0,suelo:null});sonar('lanzar');}
+function updateRegalos(dt){regaloT-=dt;for(let i=VOLANDO.length-1;i>=0;i--){const r=VOLANDO[i],g=r.g;
+  if(!r.quieto){r.v.y-=GRAV*dt;r.v.multiplyScalar(1-0.08*dt);g.position.addScaledVector(r.v,dt);g.rotation.x+=r.giro.x*dt;g.rotation.y+=r.giro.y*dt;g.rotation.z+=r.giro.z*dt;
+    chispas(g.position,2,0xffd36b,0.5);
+    r.sueloT-=dt;if(r.sueloT<=0){r.sueloT=0.06;const y=calibrated?groundAt(g.position.x,g.position.z,g.position.y+3,400):null;r.suelo=y!==null?y:(game.aPie?PIE.gy:player.gy);}
+    const fondo=r.suelo+0.22;
+    if(g.position.y<=fondo&&r.v.y<0){g.position.y=fondo;
+      if(r.ob&&!r.ob.hecho&&Math.hypot(g.position.x-r.ob.cx,g.position.z-r.ob.cz)<40)entregar(r.ob,g.position);
+      r.bote++;r.v.y=-r.v.y*0.32;r.v.x*=0.45;r.v.z*=0.45;r.giro.multiplyScalar(0.4);chispas(g.position,6,0xffffff,1.5);
+      if(r.v.y<1.6||r.bote>3){r.quieto=true;r.v.set(0,0,0);}}}
+  else{// se asienta derecho en el suelo
+    g.rotation.x=lerp(g.rotation.x,Math.round(g.rotation.x/(Math.PI/2))*(Math.PI/2),Math.min(1,dt*8));g.rotation.z=lerp(g.rotation.z,Math.round(g.rotation.z/(Math.PI/2))*(Math.PI/2),Math.min(1,dt*8));
+    r.vida-=dt;if(r.vida<1)g.scale.setScalar(Math.max(0.001,r.vida));if(r.vida<=0){scene.remove(g);VOLANDO.splice(i,1);}}}
+  while(VOLANDO.length>40){const r=VOLANDO.shift();scene.remove(r.g);}}
 
 /* =========================================================
    MODO REPARTO: 5 minutos para dejar regalos en casas de distintas zonas
@@ -883,21 +902,40 @@ function updateReparto(dt){if(!REP.activo)return;balizaMat.uniforms.uT.value+=dt
   const cerca=objetivoCerca();$('aviso').hidden=!cerca;}
 
 /* =========================================================
-   VELOCIDAD DE LA LUZ (L): el vídeo de hiperespacio y apareces lejos (en la marca del mapa o junto al siguiente regalo)
+   VELOCIDAD DE LA LUZ (L): se abre un portal delante, el trineo entra, viaja por el túnel y sale por otro portal
+   en la marca del mapa, junto al siguiente regalo o en otra zona de la ciudad
    ========================================================= */
-const LUZ={activa:false,saltado:false,dest:null,t:0};
-const luzVid=$('luzVid');luzVid.src=import.meta.env.BASE_URL+'video/luz.mp4';
+const LUZ={activa:false,fase:null,t:0,dest:null,portal:null,salida:null,vel:0};
+let TUNEL=null;
+function destinoLuz(){let d=null;if(BM.dest)d={x:BM.dest[0],z:BM.dest[1],txt:'a la marca del mapa'};
+  else if(REP.activo&&!REP.fin){let best=null,bd=1e9;for(const o of REP.obj){if(o.hecho)continue;const dd=Math.hypot(o.cx-player.x,o.cz-player.z);if(dd<bd){bd=dd;best=o;}}if(best){const a=Math.atan2(player.z-best.cz,player.x-best.cx);d={x:best.cx+Math.cos(a)*90,z:best.cz+Math.sin(a)*90,mira:[best.cx,best.cz],txt:'al siguiente regalo'};}}
+  if(!d){for(let k=0;k<40&&!d;k++){const b=blds[Math.floor(Math.random()*blds.length)];if(!b)break;const cx=(b.minx+b.maxx)/2,cz=(b.minz+b.maxz)/2;const dd=Math.hypot(cx-player.x,cz-player.z);if(dd>450&&dd<1200)d={x:cx,z:cz,txt:'otra parte de la ciudad',pre:'a '};}}
+  if(!d){const a=player.h;d={x:player.x+Math.cos(a)*800,z:player.z+Math.sin(a)*800,txt:'800 m de aquí',pre:'a '};}return d;}
 function velocidadLuz(){if(!game.started||game.pausa||LUZ.activa||game.secuencia)return;if(game.aPie){toast('Sube al trineo','La velocidad de la luz solo funciona con el trineo (F para llamarlo).',true);return;}
-  let d=null;if(BM.dest)d={x:BM.dest[0],z:BM.dest[1],txt:'a la marca del mapa'};
-  else if(REP.activo&&!REP.fin){let best=null,bd=1e9;for(const o of REP.obj){if(o.hecho)continue;const dd=Math.hypot(o.cx-player.x,o.cz-player.z);if(dd<bd){bd=dd;best=o;}}if(best){const a=Math.atan2(player.z-best.cz,player.x-best.cx);d={x:best.cx+Math.cos(a)*60,z:best.cz+Math.sin(a)*60,mira:[best.cx,best.cz],txt:'al siguiente regalo'};}}
-  if(!d){for(let k=0;k<30&&!d;k++){const b=blds[Math.floor(Math.random()*blds.length)];if(!b)break;const cx=(b.minx+b.maxx)/2,cz=(b.minz+b.maxz)/2;const dd=Math.hypot(cx-player.x,cz-player.z);if(dd>450&&dd<1200)d={x:cx,z:cz,txt:'otra parte de la ciudad',pre:'a '};}}
-  if(!d){const a=player.h;d={x:player.x+Math.cos(a)*800,z:player.z+Math.sin(a)*800,txt:'800 m de aquí',pre:'a '};}
-  LUZ.activa=true;LUZ.saltado=false;LUZ.dest=d;LUZ.t=0;
-  try{luzVid.currentTime=0;luzVid.volume=clamp(AJ.video/100*volGeneral(),0,1);luzVid.muted=!AUD.on;const pr=luzVid.play();if(pr)pr.catch(()=>{});}catch(_){}
-  $('luz').hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>$('luz').classList.add('on')));}
-function updateLuz(dt){if(!LUZ.activa)return;LUZ.t+=dt;const vt=luzVid.readyState>=2&&!luzVid.paused?luzVid.currentTime:LUZ.t;
-  if(!LUZ.saltado&&vt>=7.3){LUZ.saltado=true;const d=LUZ.dest;teleport(d.x,d.z,true);player.h=d.mira?Math.atan2(d.mira[1]-d.z,d.mira[0]-d.x):player.h;player.speed=FLY.vmax*0.5;player.y=player.gy+60;camInit=false;camRig.yaw=player.h;}
-  if(vt>=9.3||LUZ.t>11){$('luz').classList.remove('on');if(vt>=9.9||LUZ.t>11.5){LUZ.activa=false;$('luz').hidden=true;try{luzVid.pause();}catch(_){}toast('¡Velocidad de la luz!','Has llegado '+(LUZ.dest.pre||'')+LUZ.dest.txt+'.',true);}}}
+  if(!TUNEL)TUNEL=crearTunel();
+  LUZ.activa=true;LUZ.fase='entrada';LUZ.t=0;LUZ.dest=destinoLuz();LUZ.vel=Math.max(player.speed,20);
+  const p=crearPortal();const fx=Math.cos(player.h),fz=Math.sin(player.h);p.grupo.position.set(player.x+fx*85,Math.max(player.y,player.gy+12)+2,player.z+fz*85);p.grupo.rotation.y=Math.PI/2-player.h;
+  scene.add(p.grupo);LUZ.portal=p;zumbido(AUD.ctx,AUD.fx,true);}
+function destello(){const f=$('destello');f.style.transition='none';f.style.opacity='1';requestAnimationFrame(()=>requestAnimationFrame(()=>{f.style.transition='opacity .7s ease-out';f.style.opacity='0';}));}
+let pgPadre=null;
+function updateLuz(dt){if(!LUZ.activa)return;LUZ.t+=dt;
+  if(LUZ.fase==='entrada'){const p=LUZ.portal;p.actualizar(dt,clamp(LUZ.t/0.6,0,1));
+    LUZ.vel=Math.min(140,LUZ.vel+dt*90);const dx=p.grupo.position.x-player.x,dy=p.grupo.position.y-1.5-player.y,dz=p.grupo.position.z-player.z;
+    const fx=Math.cos(player.h),fz=Math.sin(player.h);const delante=dx*fx+dz*fz;
+    player.speed=LUZ.vel;player.vy=clamp(dy*2,-20,20);player.steer=lerp(player.steer,0,Math.min(1,dt*5));player.bank=lerp(player.bank,0,Math.min(1,dt*5));
+    if(delante<2||LUZ.t>4){destello();LUZ.fase='tunel';LUZ.t=0;scene.remove(p.grupo);LUZ.portal=null;
+      pgPadre=pg.parent;TUNEL.escena.add(pg);pg.position.set(0,0,0);pg.rotation.set(0,0,0);TRINEO.grupo.rotation.set(0,0,0);
+      const d=LUZ.dest;teleport(d.x,d.z,true);player.h=d.mira?Math.atan2(d.mira[1]-d.z,d.mira[0]-d.x):player.h;player.y=player.gy+60;
+      if(renderPass){renderPass.scene=TUNEL.escena;renderPass.camera=TUNEL.camara;}}
+    return;}
+  if(LUZ.fase==='tunel'){const v=clamp(LUZ.t/0.5,0.4,1)*(LUZ.t>2.6?1+(LUZ.t-2.6)*2:1);TUNEL.actualizar(dt,v,innerWidth/innerHeight);
+    TRINEO.grupo.rotation.set(Math.sin(LUZ.t*2.1)*0.05,0,Math.sin(LUZ.t*1.4)*0.12);TRINEO.animar(dt,45,Math.sin(LUZ.t*1.4)*0.4);
+    if(LUZ.t>3.4){destello();zumbido(AUD.ctx,AUD.fx,false);LUZ.fase='salida';LUZ.t=0;(pgPadre||scene).add(pg);if(renderPass){renderPass.scene=scene;renderPass.camera=camera;}
+      const p=crearPortal();const fx=Math.cos(player.h),fz=Math.sin(player.h);p.grupo.position.set(player.x-fx*6,player.y+2,player.z-fz*6);p.grupo.rotation.y=Math.PI/2-player.h;scene.add(p.grupo);LUZ.salida=p;
+      player.speed=90;player.vy=0;camInit=false;camRig.yaw=player.h;}
+    return;}
+  if(LUZ.fase==='salida'){const p=LUZ.salida;p.actualizar(dt,clamp(1-LUZ.t/1.4,0,1));player.speed=lerp(player.speed,keys.KeyW||keys.ArrowUp?FLY.vmax:20,Math.min(1,dt*1.2));
+    if(LUZ.t>1.4){scene.remove(p.grupo);LUZ.salida=null;LUZ.activa=false;LUZ.fase=null;toast('¡Velocidad de la luz!','Has llegado '+(LUZ.dest.pre||'')+LUZ.dest.txt+'.',true);}}}
 
 /* =========================================================
    MENÚ DE PAUSA (Esc): partida, controles, audio y gráficos
@@ -922,21 +960,21 @@ aplicarAjustes();
 
 /* ---------- render con resplandor (bloom) en las luces ---------- */
 composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType}));
-composer.addPass(new RenderPass(scene,camera));const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.38,0.5,0.9);composer.addPass(bloom);composer.addPass(new OutputPass());
+renderPass=new RenderPass(scene,camera);composer.addPass(renderPass);const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.38,0.5,0.9);composer.addPass(bloom);composer.addPass(new OutputPass());
 function tamComposer(){composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(innerWidth,innerHeight);}
 addEventListener('resize',tamComposer);tamComposer();
 
 const spdEl=$('spd');const clock=new THREE.Clock();let simT=0,hudT=0,slowT=0,fpsN=0,fpsT0=performance.now(),warm=0;
 function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),0.1);simT+=dt;warm+=dt;
-  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);updateSecuencia(dt);updatePie(dt);updateRegalos(dt);updateChispas(dt);updateReparto(dt);updateLuz(dt);
-  updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);updateSonido(dt,game.aPie?PIE.vel:fs);
+  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);updateSecuencia(dt);updatePie(dt);updateRegalos(dt);updateChispas(dt);updateReparto(dt);updateLuz(dt);updateCiudad(dt);
+  updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);updateSonido(dt,game.aPie||game.secuencia?0:fs);
   if(tiles){camera.updateMatrixWorld();tiles.update();tryCalibrate();}
   slowT+=dt;if(slowT>1){slowT=0;updateAttribution();}
   hudT+=dt;if(hudT>0.05){hudT=0;$('kmh').textContent=Math.round(Math.abs(game.aPie?PIE.vel:fs)*3.6);spdEl.style.setProperty('--v',Math.min(1,Math.abs(fs)*3.6/200).toFixed(3));$('gear').textContent=game.aPie?(PIE.aire?'A PIE · '+Math.max(0,Math.round(PIE.y-PIE.gy))+' m':'A PIE'):'ALT '+Math.max(0,Math.round(player.y-player.gy))+' m';drawMinimap();}
   updateGuide(dt);updateSnap(dt);
   fpsN++;const now=performance.now();if(now-fpsT0>=1000){const fps=Math.round(fpsN*1000/(now-fpsT0));fpsN=0;fpsT0=now;$('fps').textContent=fps+' FPS';
     if(warm>6){if(fps<40&&dyn>0.6){dyn=Math.max(0.6,+(dyn-0.1).toFixed(2));setPR();}else if(fps>57&&dyn<1){dyn=Math.min(1,+(dyn+0.05).toFixed(2));setPR();}}}
-  if(AJ.brillo&&!isTouch)composer.render();else renderer.render(scene,camera);}
+  if(AJ.brillo&&!isTouch)composer.render();else if(LUZ.fase==='tunel')renderer.render(TUNEL.escena,TUNEL.camara);else renderer.render(scene,camera);}
 resize();frame();
 /* =========================================================
    ARRANQUE: clave de Google
@@ -949,7 +987,20 @@ function begin(key){key=(key||'').trim();if(!key){$('loadTxt').textContent='Pega
   try{localStorage.setItem('nervion-google-key',key);}catch(_){}$('keyRow').hidden=true;$('loadTxt').textContent='Cargando '+CFG.name+' desde Google…';setupTiles(key);applyQuality();
   setTimeout(()=>{if(!calibrated){$('loadTxt').textContent='Está tardando: revisa que el token sea correcto (en Cesium ion, que incluya el recurso Google Photorealistic 3D Tiles). Puedes arrancar igualmente.';$('start').disabled=false;}},25000);}
 $('loadKey').onclick=()=>begin($('apikey').value);
-if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
+// «Ciudad nevada»: la ciudad la construye el juego con los datos de OpenStreetMap (sin el modelo de Google)
+function empezarNevado(){$('keyRow').hidden=true;$('loadTxt').textContent='Construyendo la ciudad nevada…';
+  setTimeout(()=>{try{const t0=performance.now();CIUDAD=construirCiudad({D,E,NOCHE,renderer,bounds:[minX,minZ,maxX,maxZ],avisar:t=>{$('loadTxt').textContent=t;}});scene.add(CIUDAD.grupo);
+    tiles={group:CIUDAD.colision,stats:{},update(){},errorTarget:0,getAttributions(){return[];}};calibrated=true;groundDY=0;player.gy=0;player.y=0;ROAD.on=false;roadGroup.visible=false;roadU.uRoadOn.value=0;
+    // sombras de la luna sobre la ciudad
+    renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.04;
+    Object.assign(sun.shadow.camera,{left:-180,right:180,top:180,bottom:-180,near:1,far:900});sun.shadow.camera.updateProjectionMatrix();scene.add(sun.target);sun.intensity=1.25;hemi.intensity=0.95;
+    renderer.toneMappingExposure=1.15;
+    console.log('Ciudad nevada en',Math.round(performance.now()-t0),'ms');$('loadTxt').textContent='Ciudad nevada lista';$('start').disabled=false;}
+  catch(e){console.error(e);$('loadTxt').textContent='No he podido construir la ciudad: '+e.message;}},60);}
+function updateCiudad(dt){if(!CIUDAD)return;CIUDAD.actualizar(dt);const P=game.aPie?PIE:player;const s=40;
+  const cx=Math.round(P.x/s)*s,cz=Math.round(P.z/s)*s;sun.target.position.set(cx,0,cz);sun.position.set(cx+0.35*400,0.62*400,cz-0.7*400);}
+if(CFG.mundo==='nevado')empezarNevado();
+else if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
 $('start').onclick=()=>{$('intro').hidden=true;game.started=true;camInit=false;camRig.yaw=player.h;canvas.focus();iniciarSonido();
   if(game.modo==='reparto')empezarReparto();else toast('¡A volar!',`Sales sobre ${lastStreet||CFG.name}. W para avanzar, Espacio para subir. Esc abre el menú.`,true);};
 if(location.search.includes('debug'))window.__wc={game,PIE,player,REP,LUZ,SACO,get pn(){return PNPIE;}};

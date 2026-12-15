@@ -20,6 +20,9 @@ function ponerModo(m, ir) {
   if (ir && portada) portada.irA('#ciudad');
 }
 document.querySelectorAll('.modoM').forEach(b => b.onclick = () => ponerModo(b.dataset.modo, true));
+let mundo = 'real'; try { mundo = localStorage.getItem('worldclaus-mundo') === 'nevado' ? 'nevado' : 'real'; } catch (_) {}
+function ponerMundo(m) { mundo = m; try { localStorage.setItem('worldclaus-mundo', m); } catch (_) {} document.querySelectorAll('.mundoB').forEach(b => b.classList.toggle('sel', b.dataset.mundo === m)); }
+document.querySelectorAll('.mundoB').forEach(b => b.onclick = () => ponerMundo(b.dataset.mundo)); ponerMundo(mundo);
 ponerModo(modo, false);
 /* ---------- calles recientes (las que has elegido antes, la última primero) ---------- */
 const REC = 'worldclaus-recientes', MAXREC = 15;
@@ -61,8 +64,8 @@ async function elegir(sel) {
     const { D, H0 } = await prepararCalle(sel, avisar);
     const region = (sel.provincia && sel.provincia !== sel.lugar ? sel.provincia + ' · ' : '') + sel.lugar;
     const cfg = {
-      key: 'worldclaus', live: true, modo, name: sel.lugar, title: 'WorldClaus', region, H0, startStreet: sel.calle, pad: 0,
-      p1: `Vuela sobre <b>${esc(sel.lugar)}</b> desde <b>${esc(sel.calle)}</b>. Las calles, los semáforos y los edificios de ${(RADIO / 1000).toLocaleString('es')} km a la redonda se acaban de descargar de OpenStreetMap, y las fachadas son las escaneadas por Google.`,
+      key: 'worldclaus', live: true, modo, mundo, name: sel.lugar, title: 'WorldClaus', region, H0, startStreet: sel.calle, pad: 0,
+      p1: `Vuela sobre <b>${esc(sel.lugar)}</b> desde <b>${esc(sel.calle)}</b>. Las calles, los semáforos y los edificios de ${(RADIO / 1000).toLocaleString('es')} km a la redonda se acaban de descargar de OpenStreetMap, y ${mundo === 'nevado' ? 'el juego construye con ellos una ciudad nevada en 3D' : 'las fachadas son las escaneadas por Google'}.`,
       p2: 'Vuelas con el trineo de Papá Noel y sus nueve renos por toda la ciudad, de noche y con nieve.'
     };
     // las marcas del mapa grande son de la zona anterior: si cambias de sitio, se borran

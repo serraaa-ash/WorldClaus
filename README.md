@@ -12,7 +12,8 @@ Juego navideño en el navegador del mapa del mundo entero. El modelo es de Googl
 - El trineo de Papá Noel con sus 9 renos (Rudolph delante) vuela hasta 200 km/h. Los renos se curvan y miran hacia los giros, las riendas y los tirantes se mueven, y cuando el trineo está parado los renos se quedan quietos.
 - Cascabeles y viento que solo suenan cuando te mueves (más fuertes cuanto más rápido).
 - F: Papá Noel se levanta, coge el saco de la trasera, se lo echa al hombro y salta del trineo (también si está en el aire). A pie anda, corre, salta y vuela con magia. F otra vez: el trineo viene a buscarle, sube, deja el saco y se sienta.
-- E: lanza un regalo. L: velocidad de la luz (vídeo de hiperespacio y apareces en la marca del mapa, junto al siguiente regalo o en otra zona).
+- E: lanza un regalo (cae con gravedad y rebota; en el reparto apunta solo al tejado de la casa). L: velocidad de la luz: se abre un portal, el trineo entra en un túnel de energía en 3D y sale por otro portal en la marca del mapa, junto al siguiente regalo o en otra zona.
+- Dos mundos: «Ciudad real» (modelo 3D de Google) y «Ciudad nevada» (la ciudad la construye el juego con OpenStreetMap: edificios texturizados con ventanas encendidas, tejados nevados con chimeneas, aceras, árboles, guirnaldas de luces y sombras de la luna).
 - Modo reparto: 5 minutos para dejar regalos en 15 casas de distintas zonas, marcadas con una luz dorada.
 - Menú de pausa (Esc) con partida, controles, audio y gráficos.
 
@@ -40,7 +41,7 @@ Copia `.env.example` a `.env` con tu token de Cesium ion y ejecuta `npm install 
 - Modelo «Holiday decorated Sled» de assetfactory (Sketchfab), licencia Sketchfab Standard.
 - Modelo «Jingle Bell | The Polar Express» de Vlad (Sketchfab), licencia CC BY 4.0, recoloreado en latón.
 - Modelo «Stylized Christmas Gifts - Boxes, Bags & Sack» de WillowBoxArt (Sketchfab), licencia CC BY 4.0.
-- Sonidos de cascabeles y de viento, y el vídeo de la velocidad de la luz: aportados por Antonio.
+- Sonidos de cascabeles y de viento: aportados por Antonio.
 
 - Imágenes 3D © Google.
 - Calles y datos del mapa © colaboradores de OpenStreetMap (ODbL). Búsqueda con Nominatim y descarga con Overpass API.
