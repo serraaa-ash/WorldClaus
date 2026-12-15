@@ -825,7 +825,7 @@ function updateChispas(dt){for(let i=0;i<CH_N;i++){if(chT[i]<=0)continue;chT[i]-
 
 /* ---------- regalos: E lanza uno (desde el trineo o desde el saco) ---------- */
 const VOLANDO=[];let regaloT=0;
-function nuevoRegalo(){const pl=TRINEO.plantillasRegalo;let m;if(pl&&pl.length){m=pl[Math.floor(Math.random()*pl.length)].clone();m.scale.setScalar(0.9);}
+function nuevoRegalo(){const pl=TRINEO.plantillasRegalo;let m;if(pl&&pl.length){m=pl[Math.floor(Math.random()*pl.length)].clone();m.scale.setScalar(1.3);m.traverse(o=>{if(o.isMesh&&o.material&&!o.material.userData.brilla){o.material=o.material.clone();o.material.userData.brilla=true;if(o.material.color){o.material.emissive=o.material.color.clone();o.material.emissiveIntensity=0.25;}}});}
   else{m=new THREE.Mesh(new THREE.BoxGeometry(0.35,0.3,0.35),new THREE.MeshStandardMaterial({color:'#c3171f',roughness:0.5}));}
   const g=new THREE.Group();g.add(m);g.traverse(o=>{if(o.isMesh)o.castShadow=true;});scene.add(g);return g;}
 // el regalo sale del saco con la velocidad del que lo lanza y cae con gravedad; si hay una casa del reparto cerca,
