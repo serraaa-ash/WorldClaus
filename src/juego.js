@@ -971,8 +971,9 @@ addEventListener('resize',tamComposer);tamComposer();
 let ARBOL=null;
 function plantarArbolNavidad(){if(ARBOL)return;let best=null,bd=1e9;
   for(const a of D.areas||[]){if(a.k!=='green'||a.p.length<6)continue;let cx=0,cz=0;const n=a.p.length/2;for(let i=0;i<n;i++){cx+=a.p[2*i];cz+=a.p[2*i+1];}cx/=n;cz/=n;
-    if(!inPoly(a.p,cx,cz))continue;const d=Math.hypot(cx-player.x,cz-player.z);if(d<bd&&d<500){bd=d;best=[cx,cz];}}
-  if(!best)return;const [x,z]=best;const y=calibrated?(groundAt(x,z,player.gy+300,800)??player.gy):player.gy;
+    if(!inPoly(a.p,cx,cz))continue;let ar=0;for(let i=0;i<n;i++){const j=(i+1)%n;ar+=a.p[2*i]*a.p[2*j+1]-a.p[2*j]*a.p[2*i+1];}ar=Math.abs(ar/2);if(ar<1800)continue;
+    const d=Math.hypot(cx-player.x,cz-player.z)-Math.sqrt(ar)*0.5;if(d<bd&&d<700){bd=d;best=[cx,cz];}}
+  if(!best)return;const [x,z]=best;let y=calibrated&&tiles?lowAt(x,z):null;if(y===null)y=calibrated?(groundAt(x,z,player.gy+300,800)??player.gy):player.gy;
   const g=new THREE.Group();g.position.set(x,y,z);
   const verde=new THREE.MeshStandardMaterial({color:'#0f3d26',roughness:0.85});ponerNoche(verde,true);
   for(let k=0;k<7;k++){const r=7-k*0.9,h=5.2-k*0.35;const c=new THREE.Mesh(new THREE.ConeGeometry(r,h,28,1),verde);c.position.y=2.5+k*3.1+h/2;c.castShadow=true;g.add(c);}
