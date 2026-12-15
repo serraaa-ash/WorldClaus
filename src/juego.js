@@ -12,7 +12,6 @@ import { montarPapaNoel } from './papanoel.js';
 import { prepararReno } from './renos.js';
 import { prepararPapaNoelPie, crearPapaNoelPie } from './papanoel-pie.js';
 import { crearPortal, crearTunel, zumbido } from './hiperespacio.js';
-import { construirCiudad } from './ciudad.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -150,7 +149,7 @@ function ponerNoche(m,lit){if(!m||m.userData.noche)return;m.userData.noche=true;
 /* =========================================================
    GOOGLE PHOTOREALISTIC 3D TILES
    ========================================================= */
-let tiles=null,groundDY=0,calibrated=false,tilesT0=0,CIUDAD=null;
+let tiles=null,groundDY=0,calibrated=false,tilesT0=0;
 const tilesRoot=new THREE.Group();scene.add(tilesRoot);
 const MAXANI=renderer.capabilities.getMaxAnisotropy();
 function setupTiles(apiKey){
@@ -618,7 +617,7 @@ function cycleQuality(){qi=(qi+1)%QUAL.length;dyn=1;try{localStorage.setItem(PFX
 applyQuality();
 
 /* atribución obligatoria de Google */
-function updateAttribution(){if(!tiles)return;if(CIUDAD){$('attr').textContent='Calles y edificios: © colaboradores de OpenStreetMap';return;}let txt='';try{const a=tiles.getAttributions?tiles.getAttributions():[];txt=a.filter(x=>x.type==='string').map(x=>x.value).join(' · ');}catch(_){}
+function updateAttribution(){if(!tiles)return;let txt='';try{const a=tiles.getAttributions?tiles.getAttributions():[];txt=a.filter(x=>x.type==='string').map(x=>x.value).join(' · ');}catch(_){}
   $('attr').textContent='Google'+(txt?' · '+txt:'')+' · Calles y GPS: © OpenStreetMap';}
 
 /* =========================================================
@@ -989,7 +988,7 @@ function updateArbol(dt){if(!ARBOL){if(calibrated&&game.started)plantarArbolNavi
 
 const spdEl=$('spd');const clock=new THREE.Clock();let simT=0,hudT=0,slowT=0,fpsN=0,fpsT0=performance.now(),warm=0;
 function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),0.1);simT+=dt;warm+=dt;
-  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);updateSecuencia(dt);updatePie(dt);updateRegalos(dt);updateChispas(dt);updateReparto(dt);updateLuz(dt);updateCiudad(dt);updateArbol(dt);
+  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);updateSecuencia(dt);updatePie(dt);updateRegalos(dt);updateChispas(dt);updateReparto(dt);updateLuz(dt);updateArbol(dt);
   updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);updateSonido(dt,game.aPie||game.secuencia?0:fs);
   if(tiles){camera.updateMatrixWorld();tiles.update();tryCalibrate();}
   slowT+=dt;if(slowT>1){slowT=0;updateAttribution();}
@@ -1010,20 +1009,7 @@ function begin(key){key=(key||'').trim();if(!key){$('loadTxt').textContent='Pega
   try{localStorage.setItem('nervion-google-key',key);}catch(_){}$('keyRow').hidden=true;$('loadTxt').textContent='Cargando '+CFG.name+' desde Google…';setupTiles(key);applyQuality();
   setTimeout(()=>{if(!calibrated){$('loadTxt').textContent='Está tardando: revisa que el token sea correcto (en Cesium ion, que incluya el recurso Google Photorealistic 3D Tiles). Puedes arrancar igualmente.';$('start').disabled=false;}},25000);}
 $('loadKey').onclick=()=>begin($('apikey').value);
-// «Ciudad nevada»: la ciudad la construye el juego con los datos de OpenStreetMap (sin el modelo de Google)
-function empezarNevado(){$('keyRow').hidden=true;$('loadTxt').textContent='Construyendo la ciudad nevada…';
-  setTimeout(()=>{try{const t0=performance.now();CIUDAD=construirCiudad({D,E,NOCHE,renderer,bounds:[minX,minZ,maxX,maxZ],avisar:t=>{$('loadTxt').textContent=t;}});scene.add(CIUDAD.grupo);
-    tiles={group:CIUDAD.colision,stats:{},update(){},errorTarget:0,getAttributions(){return[];}};calibrated=true;groundDY=0;player.gy=0;player.y=0;ROAD.on=false;roadGroup.visible=false;roadU.uRoadOn.value=0;
-    // sombras de la luna sobre la ciudad
-    renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;sun.castShadow=true;sun.shadow.mapSize.set(4096,4096);sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.04;
-    Object.assign(sun.shadow.camera,{left:-180,right:180,top:180,bottom:-180,near:1,far:900});sun.shadow.camera.updateProjectionMatrix();scene.add(sun.target);sun.intensity=1.25;hemi.intensity=0.95;
-    renderer.toneMappingExposure=1.15;
-    console.log('Ciudad nevada en',Math.round(performance.now()-t0),'ms');$('loadTxt').textContent='Ciudad nevada lista';$('start').disabled=false;}
-  catch(e){console.error(e);$('loadTxt').textContent='No he podido construir la ciudad: '+e.message;}},60);}
-function updateCiudad(dt){if(!CIUDAD)return;CIUDAD.actualizar(dt);scene.fog.near=320;scene.fog.far=1350;const P=game.aPie?PIE:player;const s=40;
-  const cx=Math.round(P.x/s)*s,cz=Math.round(P.z/s)*s;sun.target.position.set(cx,0,cz);sun.position.set(cx+0.35*400,0.62*400,cz-0.7*400);}
-if(CFG.mundo==='nevado')empezarNevado();
-else if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
+if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
 $('start').onclick=()=>{$('intro').hidden=true;game.started=true;camInit=false;camRig.yaw=player.h;canvas.focus();iniciarSonido();
   if(game.modo==='reparto')empezarReparto();else toast('¡A volar!',`Sales sobre ${lastStreet||CFG.name}. W para avanzar, Espacio para subir. Esc abre el menú.`,true);};
-if(location.search.includes('debug'))window.__wc={game,PIE,player,REP,LUZ,SACO,renderer,scene,sun,AJ,get composer(){return composer;},get ciudad(){return CIUDAD;},get arbol(){return ARBOL;},get pn(){return PNPIE;}};
+if(location.search.includes('debug'))window.__wc={game,PIE,player,REP,LUZ,SACO,renderer,scene,sun,AJ,get composer(){return composer;},get arbol(){return ARBOL;},get pn(){return PNPIE;}};

@@ -13,7 +13,6 @@ Juego navideño en el navegador del mapa del mundo entero. El modelo es de Googl
 - Cascabeles y viento que solo suenan cuando te mueves (más fuertes cuanto más rápido).
 - F: Papá Noel se levanta, coge el saco de la trasera, se lo echa al hombro y salta del trineo (también si está en el aire). A pie anda, corre, salta y vuela con magia. F otra vez: el trineo viene a buscarle, sube, deja el saco y se sienta.
 - E: lanza un regalo (cae con gravedad y rebota; en el reparto apunta solo al tejado de la casa). L: velocidad de la luz: se abre un portal, el trineo entra en un túnel de energía en 3D y sale por otro portal en la marca del mapa, junto al siguiente regalo o en otra zona.
-- Dos mundos: «Ciudad real» (modelo 3D de Google) y «Ciudad nevada» (la ciudad la construye el juego con OpenStreetMap: edificios texturizados con ventanas encendidas, tejados nevados con chimeneas, aceras, árboles, guirnaldas de luces y sombras de la luna).
 - Modo reparto: 5 minutos para dejar regalos en 15 casas de distintas zonas, marcadas con una luz dorada.
 - Menú de pausa (Esc) con partida, controles, audio y gráficos.
 
