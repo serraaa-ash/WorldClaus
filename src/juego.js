@@ -7,6 +7,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const DRACO_URL='https://www.gstatic.com/draco/versioned/decoders/1.5.7/';let vehDraco=null;
 const modelLoader=()=>{if(!vehDraco)vehDraco=new DRACOLoader().setDecoderPath(DRACO_URL);return new GLTFLoader().setDRACOLoader(vehDraco);};
 import { alturaSuelo } from './osm-vivo.js';
+import { crearTrineo } from './trineo.js';
+import { montarPapaNoel } from './papanoel.js';
 import * as TR from '3d-tiles-renderer';
 import * as TP from '3d-tiles-renderer/plugins';
 import { computeBoundsTree, disposeBoundsTree, acceleratedRaycast } from 'three-mesh-bvh';
@@ -368,8 +370,13 @@ function updateLamps(t){for(let g=0;g<2;g++){const st=light(g,t);for(let k=0;k<3
 /* =========================================================
    JUGADOR (provisional): vuela libre por la ciudad hasta que lleguen los modelos del trineo
    ========================================================= */
-const player={x:0,z:0,h:0,y:0,vx:0,vz:0,vy:0,speed:0,bank:0,pitch:0,gy:0,slope:0};
+const player={x:0,z:0,h:0,y:0,vx:0,vz:0,vy:0,speed:0,bank:0,pitch:0,gy:0,slope:0,steer:0};
 const pg=new THREE.Group();scene.add(pg);
+// trineo con los renos; Papá Noel realista se carga aparte (pesa más) y sustituye al dibujado
+const TRINEO=crearTrineo();pg.add(TRINEO.grupo);
+{const luz=new THREE.PointLight(C('#ffb35c'),45,20,1.4);luz.position.set(0,2.1,0.6);TRINEO.grupo.add(luz);}
+{const rel=new THREE.PointLight(C('#9fb8ff'),30,14,1.4);rel.position.set(0,3.2,-3.5);TRINEO.grupo.add(rel);}   // luz de luna de relleno para que se vea el trineo por detrás   // la luz de los faroles ilumina el trineo de noche
+modelLoader().load(import.meta.env.BASE_URL+'modelos/papanoel.glb',gl=>{const p=montarPapaNoel(gl.scene);if(p)TRINEO.ponerPapaNoel(p);},undefined,e=>console.warn('No se pudo cargar a Papá Noel',e));
 
 function placeOnRoad(x,z,heading){let best=null,bd=1e9;const cx=Math.floor((x-minX)/CELL),cz=Math.floor((z-minZ)/CELL);
   for(let rr=0;rr<6&&!best;rr++)for(let i=cx-rr;i<=cx+rr;i++)for(let j=cz-rr;j<=cz+rr;j++){if(i<0||j<0||i>=GW||j>=GH)continue;const L=sgrid.get(j*GW+i);if(!L)continue;
@@ -389,7 +396,7 @@ else if(CFG.key==='chiclana'){let st=null,d0=0,dir=1;const mar=E.filter(e=>/Mara
 else {const st=E.filter(e=>/Eduardo Dato|Luis Montoto/.test(e.name)&&e.L>60).sort((a,b)=>b.L-a.L)[0]||E.slice().sort((a,b)=>b.L-a.L)[0];
  const P=edgePoint(st,st.L/2);placeOnRoad(P.x,P.z,Math.atan2(P.tz,P.tx));}
 
-player.y=player.gy+40;
+player.y=player.gy;   // se sale desde la calle: W para arrancar y Espacio para despegar
 
 /* =========================================================
    ESTADO Y ENTRADA
@@ -476,15 +483,17 @@ function stepPlayer(dt){if(!game.started)return 0;
   const up=keys.KeyW||keys.ArrowUp||touch.G,down=keys.KeyS||keys.ArrowDown||touch.B,left=keys.KeyA||keys.ArrowLeft||touch.L,right=keys.KeyD||keys.ArrowRight||touch.R;
   const rise=keys.Space,sink=keys.ShiftLeft||keys.ShiftRight;
   const target=(up?FLY.vmax:0)-(down?FLY.vmax*0.35:0);player.speed+=clamp(target-player.speed,-FLY.acc*1.5*dt,FLY.acc*dt);
-  const steer=(right?1:0)-(left?1:0);player.h+=steer*FLY.turn*dt;player.bank=lerp(player.bank,steer*0.3*Math.min(1,Math.abs(player.speed)/10),Math.min(1,dt*3));
+  const steer=(right?1:0)-(left?1:0);player.steer=lerp(player.steer,steer,Math.min(1,dt*4));player.h+=steer*FLY.turn*dt;player.bank=lerp(player.bank,steer*0.3*Math.min(1,Math.abs(player.speed)/10),Math.min(1,dt*3));
+  player.pitch=lerp(player.pitch,clamp(player.vy*0.025,-0.25,0.25),Math.min(1,dt*3));
   player.vy=lerp(player.vy,(rise?FLY.climb:0)-(sink?FLY.climb:0),Math.min(1,dt*4));
   const fx=Math.cos(player.h),fz=Math.sin(player.h);prevX=player.x;prevZ=player.z;
   player.vx=fx*player.speed;player.vz=fz*player.speed;player.x+=player.vx*dt;player.z+=player.vz*dt;player.y+=player.vy*dt;
-  if(player.y<player.gy+2){player.y=player.gy+2;if(player.vy<0)player.vy=0;}   // no atraviesa el suelo ni los tejados
+  if(player.y<player.gy){player.y=player.gy;if(player.vy<0)player.vy=0;}   // las ruedas se apoyan en el suelo o en los tejados
   player.acc=0;return player.speed;}
 // altura de lo que hay debajo (suelo o tejado), medida unas 15 veces por segundo
 function updateGround(dt){if(!calibrated)return;groundT+=dt;if(groundT<1/15)return;groundT=0;const y=groundAt(player.x,player.z,player.y+3);if(y!==null)player.gy=y;}
-function placePlayerMesh(){pg.position.set(player.x,player.y,player.z);pg.rotation.set(0,Math.PI/2-player.h,0);}
+function placePlayerMesh(dt){pg.position.set(player.x,player.y,player.z);pg.rotation.set(0,Math.PI/2-player.h,0);TRINEO.grupo.rotation.set(-player.pitch,0,-player.bank);
+  const enSuelo=player.y-player.gy<0.3;TRINEO.animar(dt,enSuelo?player.speed:Math.max(player.speed,6),player.steer);}
 
 /* letrero de la calle */
 let plaqT=0;
@@ -522,10 +531,10 @@ function updateCamera(dt,fs){const fx=Math.cos(player.h),fz=Math.sin(player.h);l
   if(!game.started){introA+=dt*0.08;const r=30;px=player.x+Math.cos(introA)*r;pz=player.z+Math.sin(introA)*r;py=y0+10;lx=player.x;ly=y0;lz=player.z;}
   else if(game.cam===0){const e=angDiff(camRig.yaw,player.h+yawUse);
     if(look.drag||held){camRig.yaw+=e*Math.min(1,dt*12);camRig.yv=0;}else{const K=3.2;camRig.yv+=(K*K*e-2*K*camRig.yv)*dt;camRig.yv=clamp(camRig.yv,-3,3);camRig.yaw+=camRig.yv*dt;}
-    const dist=9+look.zoom+clamp(Math.abs(fs)-15,0,60)*0.04,pa=0.22+look.pitch,a=camRig.yaw+Math.PI;
-    px=player.x+Math.cos(a)*dist*Math.cos(pa);pz=player.z+Math.sin(a)*dist*Math.cos(pa);py=y0+2+Math.sin(pa)*dist;
-    lx=player.x+Math.cos(camRig.yaw)*3;ly=y0+1.2;lz=player.z+Math.sin(camRig.yaw)*3;}
-  else if(game.cam===1){px=player.x;py=y0+1.2;pz=player.z;const a=player.h+yawUse,pp=-0.08-look.pitch*0.7;lx=px+Math.cos(a)*Math.cos(pp)*20;lz=pz+Math.sin(a)*Math.cos(pp)*20;ly=py+Math.sin(pp)*20;}
+    const dist=11+look.zoom+clamp(Math.abs(fs)-15,0,60)*0.04,pa=0.2+look.pitch,a=camRig.yaw+Math.PI;
+    px=player.x+Math.cos(a)*dist*Math.cos(pa);pz=player.z+Math.sin(a)*dist*Math.cos(pa);py=y0+2.2+Math.sin(pa)*dist;
+    lx=player.x+Math.cos(camRig.yaw)*2;ly=y0+1.5;lz=player.z+Math.sin(camRig.yaw)*2;}
+  else if(game.cam===1){pg.updateMatrixWorld(true);const o=TRINEO.ojos.clone();TRINEO.grupo.localToWorld(o);px=o.x;py=o.y;pz=o.z;const a=player.h+yawUse,pp=-0.08-look.pitch*0.7;lx=px+Math.cos(a)*Math.cos(pp)*20;lz=pz+Math.sin(a)*Math.cos(pp)*20;ly=py+Math.sin(pp)*20;}
   else{if(aer.base===null)aer.base=player.h;aer.base+=angDiff(aer.base,player.h)*Math.min(1,dt*0.6);
     const dist=aer.dist,pa=aer.pitch,a=aer.base+Math.PI+aer.yaw,ah=Math.min(8,dist*0.08);px=player.x+Math.cos(a)*dist*Math.cos(pa);pz=player.z+Math.sin(a)*dist*Math.cos(pa);py=y0+Math.sin(pa)*dist;lx=player.x+fx*ah;ly=y0;lz=player.z+fz*ah;}
   const k=game.started&&game.cam!==2?1:Math.min(1,dt*(game.started?(look.drag?14:6):2));
@@ -533,6 +542,7 @@ function updateCamera(dt,fs){const fx=Math.cos(player.h),fz=Math.sin(player.h);l
   camPos.x=lerp(camPos.x,px,k);camPos.y=lerp(camPos.y,py,k);camPos.z=lerp(camPos.z,pz,k);const kl=game.started&&game.cam===0?Math.min(1,dt*14):Math.min(1,k*1.6);camLook.x=lerp(camLook.x,lx,kl);camLook.y=lerp(camLook.y,ly,kl);camLook.z=lerp(camLook.z,lz,kl);
   if(game.started&&camPos.y<player.gy+0.6)camPos.y=player.gy+0.6;
   {const qf=QUAL[qi].far,wf=game.started?Math.max(qf,(game.cam===2?aer.dist:player.y-player.gy)*8+1500):qf;if(camera.far!==wf){camera.far=wf;camera.updateProjectionMatrix();scene.fog.far=wf*0.95;scene.fog.near=wf*(wf>qf?0.75:0.55);}}
+  TRINEO.verPapaNoel(!(game.cam===1&&game.started));{const nr=game.cam===1&&game.started?0.05:0.3;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix();}}   // desde los ojos de Papá Noel no se le ve a él
   camera.position.copy(camPos);camera.up.copy(_Y);camera.lookAt(camLook);
   const fov=60+(game.cam!==2?clamp(Math.abs(fs)-12,0,40)*0.12:0);if(Math.abs(camera.fov-fov)>0.05){camera.fov=lerp(camera.fov,fov,Math.min(1,dt*3));camera.updateProjectionMatrix();}
   sky.position.copy(camera.position);}
@@ -657,7 +667,7 @@ if(BM.markers.length)setTimeout(()=>{},0);
 
 const spdEl=$('spd');const clock=new THREE.Clock();let simT=0,hudT=0,slowT=0,fpsN=0,fpsT0=performance.now(),warm=0;
 function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),0.1);simT+=dt;warm+=dt;
-  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh();
+  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);
   updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);
   if(tiles){camera.updateMatrixWorld();tiles.update();tryCalibrate();}
   slowT+=dt;if(slowT>1){slowT=0;updateAttribution();}
