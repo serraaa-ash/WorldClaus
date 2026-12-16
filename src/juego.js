@@ -325,10 +325,10 @@ function updateFarolas(){if((tiles&&!calibrated)||farolaI>=FAROLAS.length)return
 const NIEVE_N=isTouch?3500:10000,NIEVE_CAJA=90;
 const nieveGeo=new THREE.BufferGeometry();{const p=new Float32Array(NIEVE_N*3),f=new Float32Array(NIEVE_N);for(let i=0;i<NIEVE_N;i++){p[3*i]=Math.random()*NIEVE_CAJA;p[3*i+1]=Math.random()*NIEVE_CAJA;p[3*i+2]=Math.random()*NIEVE_CAJA;f[i]=Math.random();}
   nieveGeo.setAttribute('position',new THREE.BufferAttribute(p,3));nieveGeo.setAttribute('fase',new THREE.BufferAttribute(f,1));}
-const nieveU={uT:{value:0},uCam:{value:new THREE.Vector3()},uCaja:{value:NIEVE_CAJA},uPx:{value:1}};
+const nieveU={uT:{value:0},uCam:{value:new THREE.Vector3()},uCaja:{value:NIEVE_CAJA},uPx:{value:1},uDer:{value:new THREE.Vector3()}};
 const nieve=new THREE.Points(nieveGeo,new THREE.ShaderMaterial({uniforms:nieveU,transparent:true,depthWrite:false,
-  vertexShader:`attribute float fase;uniform float uT;uniform vec3 uCam;uniform float uCaja;uniform float uPx;varying float vA;
-    void main(){vec3 p=position;p.y-=uT*(1.1+fase*0.9);p.x+=sin(uT*0.6+fase*6.283)*0.9+uT*0.5;p.z+=cos(uT*0.45+fase*4.0)*0.7;
+  vertexShader:`attribute float fase;uniform float uT;uniform vec3 uCam;uniform vec3 uDer;uniform float uCaja;uniform float uPx;varying float vA;
+    void main(){vec3 p=position;p.y-=uT*(1.1+fase*0.9);p.x+=sin(uT*0.6+fase*6.283)*0.9+uDer.x;p.z+=cos(uT*0.45+fase*4.0)*0.7+uDer.z;
       p=mod(p-uCam+uCaja*0.5,uCaja)-uCaja*0.5+uCam;vec4 mv=modelViewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*mv;
       float d=-mv.z;gl_PointSize=clamp((0.05+fase*0.05)*uPx*600.0/d,1.0,14.0);vA=smoothstep(uCaja*0.5,uCaja*0.3,d)*smoothstep(0.3,1.5,d);}`,
   fragmentShader:`varying float vA;void main(){float r=length(gl_PointCoord-0.5);if(r>0.5)discard;gl_FragColor=vec4(0.92,0.95,1.0,smoothstep(0.5,0.1,r)*0.85*vA);}`}));
@@ -428,16 +428,15 @@ addEventListener('keydown',e=>{if(e.target&&(e.target.tagName==='BUTTON'||e.targ
   if(e.repeat||enPantalla())return;
   if(e.code==='Escape'){if(game.mapOpen)closeMap();else if(game.pausa)cerrarPausa();else abrirPausa();return;}
   if(game.pausa)return;
-  if(e.code==='KeyC')cycleCam();if(e.code==='KeyR')resetCar();if(e.code==='KeyG')cycleQuality();if(e.code==='KeyM')toggleSound();if(e.code==='KeyP')toggleMap();
-  if(e.code==='KeyF')pulsarF();if(e.code==='KeyE')lanzarRegalo();if(e.code==='KeyL')velocidadLuz();});
+  if(e.code==='KeyC')cycleCam();if(e.code==='KeyG')cycleQuality();if(e.code==='KeyM')toggleSound();if(e.code==='KeyP')toggleMap();
+  if(e.code==='KeyF')pulsarF();if(e.code==='KeyQ')abrirParacaidas();if(e.code==='KeyE')lanzarRegalo();if(e.code==='KeyL')velocidadLuz();});
 addEventListener('keyup',e=>{keys[e.code]=false;});addEventListener('blur',()=>{for(const k in keys)keys[k]=false;});
 const touch={L:false,R:false,G:false,B:false};
 for(const [id,k] of[['tL','L'],['tR','R'],['tG','G'],['tB','B']]){const el=$(id);const on=v=>e=>{e.preventDefault();touch[k]=v;el.classList.toggle('on',v);};
   el.addEventListener('pointerdown',on(true));el.addEventListener('pointerup',on(false));el.addEventListener('pointercancel',on(false));el.addEventListener('pointerleave',on(false));}
 function cycleCam(){game.cam=(game.cam+1)%3;toast(['Cámara de persecución','Vista en primera persona','Vista aérea'][game.cam],'',true);}
 // R: vuelve a la calle más cercana, a 40 m de altura
-function resetCar(){if(game.aPie||game.secuencia){toast('Recolocar','Sube antes al trineo (F).',true);return;}placeOnRoad(player.x,player.z,player.h);player.y=player.gy+40;player.vy=0;player.speed=0;toast('Recolocado','Sobre la calle más cercana.',true);}
-for(const [id,fn] of[['bMap',()=>toggleMap()],['bCam',cycleCam],['bReset',resetCar],['bQual',()=>cycleQuality()]])$(id).onclick=()=>{fn();canvas.focus();};
+for(const [id,fn] of[['bMap',()=>toggleMap()],['bCam',cycleCam],['bQual',()=>cycleQuality()]])$(id).onclick=()=>{fn();canvas.focus();};
 
 /* =========================================================
    GPS DE TODA ESPAÑA: mapa por imágenes (teselas de © OpenStreetMap, sin clave)
@@ -558,11 +557,11 @@ function iniciarSonido(){if(AUD.ctx)return;try{const ctx=new (window.AudioContex
   for(const n of['cascabeles','viento']){const g=ctx.createGain();g.gain.value=0;g.connect(AUD.sal);AUD.n[n]=g;
     fetch(import.meta.env.BASE_URL+'sonidos/'+n+'.mp3').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(buf=>{const src=ctx.createBufferSource();src.buffer=buf;src.loop=true;src.loopStart=0.06;src.loopEnd=buf.duration-0.06;src.connect(g);src.start(0,Math.random()*buf.duration*0.5);AUD.b[n]=src;}).catch(e=>console.warn('Sin sonido '+n,e));}
   }catch(e){console.warn('Sin sonido',e);}}
-function updateSonido(dt,vel){if(!AUD.ctx)return;const t=AUD.ctx.currentTime;
-  const v=game.started&&!game.pausa?Math.abs(vel):0,mov=clamp((v-0.4)/6,0,1),alt=clamp((player.y-player.gy)/120,0,1);
-  const vc=mov*(0.55+0.45*clamp(v/30,0,1))*AJ.cascabeles/100,vv=(Math.pow(clamp(v/FLY.vmax,0,1),1.3)*0.9+alt*0.1*mov)*AJ.viento/100;
+function updateSonido(dt,vel,vAire){if(!AUD.ctx)return;const t=AUD.ctx.currentTime;
+  const v=game.started&&!game.pausa?Math.abs(vel):0,vw=Math.max(v,game.started&&!game.pausa?(vAire||0):0),mov=clamp((v-0.4)/6,0,1),alt=clamp((player.y-player.gy)/120,0,1);
+  const vc=mov*(0.55+0.45*clamp(v/30,0,1))*AJ.cascabeles/100,vv=(Math.pow(clamp(vw/FLY.vmax,0,1),1.3)*0.9+alt*0.1*mov)*AJ.viento/100;
   AUD.n.cascabeles&&AUD.n.cascabeles.gain.setTargetAtTime(vc,t,0.15);AUD.n.viento&&AUD.n.viento.gain.setTargetAtTime(vv,t,0.3);
-  if(AUD.b.cascabeles)AUD.b.cascabeles.playbackRate.setTargetAtTime(0.9+clamp(v/40,0,1)*0.25,t,0.3);if(AUD.b.viento)AUD.b.viento.playbackRate.setTargetAtTime(0.85+clamp(v/FLY.vmax,0,1)*0.35,t,0.4);
+  if(AUD.b.cascabeles)AUD.b.cascabeles.playbackRate.setTargetAtTime(0.9+clamp(v/40,0,1)*0.25,t,0.3);if(AUD.b.viento)AUD.b.viento.playbackRate.setTargetAtTime(0.85+clamp(vw/FLY.vmax,0,1)*0.35,t,0.4);
   AUD.sal.gain.setTargetAtTime(volGeneral(),t,0.05);AUD.fx.gain.setTargetAtTime(AJ.efectos/100,t,0.05);}
 // efectos sintetizados: entrega de regalo, lanzar, saltar
 function sonar(tipo){const ctx=AUD.ctx;if(!ctx)return;const t0=ctx.currentTime;
@@ -571,7 +570,10 @@ function sonar(tipo){const ctx=AUD.ctx;if(!ctx)return;const t0=ctx.currentTime;
   else if(tipo==='lanzar'){const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.setValueAtTime(300,t0);o.frequency.exponentialRampToValueAtTime(900,t0+0.25);g.gain.setValueAtTime(0.12,t0);g.gain.exponentialRampToValueAtTime(0.0001,t0+0.3);o.connect(g).connect(AUD.fx);o.start(t0);o.stop(t0+0.35);}
   else if(tipo==='salto'){nota(520,0,0.15,0.08,'triangle');nota(780,0.05,0.2,0.06,'triangle');}
   else if(tipo==='fin'){[523,659,784,1047].forEach((f,i)=>nota(f,i*0.15,0.9,0.16));}
-  else if(tipo==='tic'){nota(1400,0,0.06,0.08,'square');}}
+  else if(tipo==='tic'){nota(1400,0,0.06,0.08,'square');}
+  else if(tipo==='para'){const n=Math.floor(ctx.sampleRate*0.9),b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,1.5);
+    const src=ctx.createBufferSource();src.buffer=b;const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.setValueAtTime(350,t0);f.frequency.exponentialRampToValueAtTime(1500,t0+0.55);f.Q.value=0.7;
+    const g=ctx.createGain();g.gain.setValueAtTime(0.0001,t0);g.gain.linearRampToValueAtTime(0.35,t0+0.4);g.gain.exponentialRampToValueAtTime(0.0001,t0+0.9);src.connect(f).connect(g).connect(AUD.fx);src.start(t0);nota(68,0.45,0.4,0.35);}}
 function toggleSound(){AUD.on=!AUD.on;try{localStorage.setItem(PFX+'sonido',AUD.on?'on':'off');}catch(_){}toast(AUD.on?'Sonido activado':'Sonido desactivado','',true);}
 
 /* letrero de la calle */
@@ -612,16 +614,17 @@ const _fo={x:0,y:0,z:0,h:0,gy:0},_fv=new THREE.Vector3(),_fd=new THREE.Vector3()
 function foco(){if((game.aPie||game.secuencia&&!game.secuencia.frenar)&&PNPIE){PNPIE.grupo.updateWorldMatrix(true,false);PNPIE.grupo.getWorldPosition(_fv);
     if(game.aPie){_fo.h=PIE.h;_fo.gy=PIE.gy;}else{_fo.h=player.h;_fo.gy=player.gy;}_fo.x=_fv.x;_fo.y=_fv.y;_fo.z=_fv.z;return _fo;}
   _fo.x=player.x;_fo.y=player.y;_fo.z=player.z;_fo.h=player.h;_fo.gy=player.gy;return _fo;}
-function updateCamera(dt,fs){const P=foco(),aPie=game.aPie||(game.secuencia&&!game.secuencia.frenar);const fx=Math.cos(P.h),fz=Math.sin(P.h);let px,py,pz,lx,ly,lz;const y0=P.y;
+let camPara=0;
+function updateCamera(dt,fs){camPara=lerp(camPara,PARA.on?1:0,Math.min(1,dt*1.5));const P=foco(),aPie=game.aPie||(game.secuencia&&!game.secuencia.frenar);const fx=Math.cos(P.h),fz=Math.sin(P.h);let px,py,pz,lx,ly,lz;const y0=P.y;
   look.idle+=dt;const held=keys.KeyB;
   if(!held&&look.idle>2.5&&game.cam!==2){const k=Math.min(1,dt*(Math.abs(fs)>2?1.2:0.3));look.yaw=lerp(look.yaw,0,k);look.pitch=lerp(look.pitch,0,k);}
   let yawUse=look.yaw;if(keys.KeyB)yawUse=Math.PI;
   if(!game.started){introA+=dt*0.08;const r=30;px=P.x+Math.cos(introA)*r;pz=P.z+Math.sin(introA)*r;py=y0+10;lx=P.x;ly=y0;lz=P.z;}
   else if(game.cam===0){const e=angDiff(camRig.yaw,P.h+yawUse);
     if(look.idle<0.4||held){camRig.yaw+=e;camRig.yv=0;}else{const K=3.2;camRig.yv+=(K*K*e-2*K*camRig.yv)*dt;camRig.yv=clamp(camRig.yv,-3,3);camRig.yaw+=camRig.yv*dt;}
-    const dist=(aPie?5.5:12)+look.zoom+(aPie?0:clamp(Math.abs(fs)-15,0,60)*0.04),pa=(aPie?0.28:0.24)+look.pitch,a=camRig.yaw+Math.PI;
+    const dist=(aPie?5.5+camPara*8-PIE.pic*0.8:12)+look.zoom+(aPie?0:clamp(Math.abs(fs)-15,0,60)*0.04),pa=(aPie?0.28:0.24)+look.pitch,a=camRig.yaw+Math.PI;
     px=P.x+Math.cos(a)*dist*Math.cos(pa);pz=P.z+Math.sin(a)*dist*Math.cos(pa);py=y0+2.2+Math.sin(pa)*dist;
-    lx=P.x+Math.cos(camRig.yaw)*(aPie?1.5:5);ly=y0+(aPie?1.3:1.4);lz=P.z+Math.sin(camRig.yaw)*(aPie?1.5:5);}   // mira hacia los renos
+    lx=P.x+Math.cos(camRig.yaw)*(aPie?1.5:5);ly=y0+(aPie?1.3+camPara*2.8:1.4);lz=P.z+Math.sin(camRig.yaw)*(aPie?1.5:5);}   // mira hacia los renos
   else if(game.cam===1){let o;if(aPie&&PNPIE){o=new THREE.Vector3();PNPIE.huesos.cabeza.getWorldPosition(o);o.y+=0.12;o.x+=Math.cos(P.h)*0.25;o.z+=Math.sin(P.h)*0.25;}else{pg.updateMatrixWorld(true);o=TRINEO.ojos.clone();TRINEO.grupo.localToWorld(o);}px=o.x;py=o.y;pz=o.z;const a=P.h+yawUse,pp=-0.08-look.pitch*0.7;lx=px+Math.cos(a)*Math.cos(pp)*20;lz=pz+Math.sin(a)*Math.cos(pp)*20;ly=py+Math.sin(pp)*20;}
   else{if(aer.base===null)aer.base=P.h;aer.base+=angDiff(aer.base,P.h)*Math.min(1,dt*0.6);
     const dist=aer.dist,pa=aer.pitch,a=aer.base+Math.PI+aer.yaw,ah=Math.min(8,dist*0.08);px=P.x+Math.cos(a)*dist*Math.cos(pa);pz=P.z+Math.sin(a)*dist*Math.cos(pa);py=y0+Math.sin(pa)*dist;lx=P.x+fx*ah;ly=y0;lz=P.z+fz*ah;}
@@ -635,7 +638,7 @@ function updateCamera(dt,fs){const P=foco(),aPie=game.aPie||(game.secuencia&&!ga
   {const qf=QUAL[qi].far,wf=game.started?Math.max(qf,(game.cam===2?aer.dist:P.y-P.gy)*8+1500):qf;if(camera.far!==wf){camera.far=wf;camera.updateProjectionMatrix();scene.fog.far=wf*0.95;scene.fog.near=wf*(wf>qf?0.75:0.55);}}
   TRINEO.verPapaNoel(game.santaSentado&&!(game.cam===1&&game.started&&!game.aPie&&!game.secuencia));if(PNPIE)PNPIE.grupo.children[0].visible=!(game.cam===1&&aPie);{const nr=game.cam===1&&game.started?0.05:0.3;if(camera.near!==nr){camera.near=nr;camera.updateProjectionMatrix();}}   // desde los ojos de Papá Noel no se le ve a él
   camera.position.copy(camPos);camera.up.copy(_Y);camera.lookAt(camLook);
-  const fov=AJ.fov+(game.cam!==2&&!game.aPie?clamp(Math.abs(fs)-12,0,45)*0.16:0)+(LUZ.fase==='entrada'?clamp(LUZ.t*25,0,30):0);if(Math.abs(camera.fov-fov)>0.05){camera.fov=lerp(camera.fov,fov,Math.min(1,dt*3));camera.updateProjectionMatrix();}
+  const fov=AJ.fov+(game.cam!==2&&!game.aPie?clamp(Math.abs(fs)-12,0,45)*0.16:0)+(game.cam!==2&&game.aPie?PIE.pic*clamp(-PIE.vy-12,0,40)*0.3:0)+(LUZ.fase==='entrada'?clamp(LUZ.t*25,0,30):0);if(Math.abs(camera.fov-fov)>0.05){camera.fov=lerp(camera.fov,fov,Math.min(1,dt*3));camera.updateProjectionMatrix();}
   sky.position.copy(camera.position);}
 
 /* calidad: resolución, detalle del modelo de Google y distancia */
@@ -756,8 +759,10 @@ if(BM.markers.length)setTimeout(()=>{},0);
    PAPÁ NOEL A PIE: se baja del trineo con el saco, anda, salta, vuela con magia y vuelve a subir
    ========================================================= */
 let PNPIE=null;
-const PIE={x:0,z:0,y:0,h:0,vy:0,vel:0,gy:0,aire:false,giro:0,flota:false};
-const SACO={enMano:false,padre:null,soltando:0};
+const PIE={x:0,z:0,y:0,h:0,vy:0,vel:0,gy:0,aire:false,giro:0,flota:false,pic:0,ang:1.2,impacto:0};
+const SACO={enMano:false,espalda:false,padre:null,soltando:0};
+// el saco a la espalda: tamaño, giro (la borla hacia fuera) y sitio respecto a los omóplatos
+const SACO_ESP={esc:0.64,q:new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08,Math.PI,0)),pos:new THREE.Vector3(0,0.12,0.12)};
 setTimeout(()=>modelLoader().load(import.meta.env.BASE_URL+'modelos/papanoel-de-pie.glb',gl=>{PNPIE=crearPapaNoelPie(prepararPapaNoelPie(gl.scene));PNPIE.grupo.visible=false;scene.add(PNPIE.grupo);},undefined,e=>console.warn('No se pudo cargar a Papá Noel de pie',e)),2500);
 const ss01=(a,b,t)=>{const k=clamp((t-a)/(b-a),0,1);return k*k*(3-2*k);};
 const _p1=new THREE.Vector3(),_p2=new THREE.Vector3(),_q1=new THREE.Quaternion(),_q2=new THREE.Quaternion(),_q3=new THREE.Quaternion(),_s1=new THREE.Vector3(),_e1=new THREE.Euler();
@@ -767,8 +772,14 @@ function colgarSaco(dt){const sa=TRINEO.saco;if(!sa)return;
   if(SACO.enMano){sa.position.lerp(_p1.set(0,0,0),Math.min(1,dt*7));const pa=sa.parent;pa.updateWorldMatrix(true,false);pa.matrixWorld.decompose(_p2,_q1,_s1);
     PNPIE.grupo.getWorldQuaternion(_q2);const sw=Math.sin(simT*5.2)*0.08*clamp(Math.abs(PIE.vel)/3,0,1);_q2.multiply(_q3.setFromEuler(_e1.set(0.6+sw,0,sw*0.6)));
     sa.quaternion.slerp(_q1.invert().multiply(_q2),Math.min(1,dt*8));sa.scale.setScalar(TRINEO.sacoSitio.esc/_s1.x);}
+  else if(SACO.espalda){const k=Math.min(1,dt*7);sa.position.lerp(SACO_ESP.pos,k);sa.parent.getWorldScale(_s1);sa.scale.setScalar(SACO_ESP.esc/_s1.x);
+    // rebota un poco al andar y se queda atrás al caer
+    const pasos=PIE.aire?0:clamp(Math.abs(PIE.vel)/3,0,1),bote=Math.sin(simT*(PIE.vel>5?11:7))*0.05*pasos,cae=PIE.aire&&!PARA.on?clamp(-PIE.vy/40,0,1)*0.25:0;
+    _q2.copy(SACO_ESP.q).multiply(_q3.setFromEuler(_e1.set(bote-cae,0,Math.sin(simT*3.5)*0.03*pasos)));sa.quaternion.slerp(_q2,k);}
   else if(SACO.soltando>0){SACO.soltando-=dt;const k=Math.min(1,dt*6);sa.position.lerp(TRINEO.sacoSitio.pos,k);sa.quaternion.slerp(_q1.identity(),k);sa.scale.lerp(_s1.setScalar(TRINEO.sacoSitio.esc),k);}}
 function cogerSaco(){const sa=TRINEO.saco;if(!sa||SACO.enMano)return;SACO.padre=SACO.padre||sa.parent;PNPIE.agarre.attach(sa);SACO.enMano=true;}
+function alaEspalda(){const sa=TRINEO.saco;if(!sa)return;SACO.padre=SACO.padre||sa.parent;PNPIE.espalda.attach(sa);SACO.enMano=false;SACO.espalda=true;}
+function deLaEspalda(){const sa=TRINEO.saco;if(!sa||!SACO.espalda)return;PNPIE.agarre.attach(sa);SACO.espalda=false;SACO.enMano=true;}
 function dejarSaco(){const sa=TRINEO.saco;if(!sa||!SACO.enMano)return;SACO.padre.attach(sa);SACO.enMano=false;SACO.soltando=1.2;}
 // F: bajarse o subirse
 function pulsarF(){if(!game.started||game.pausa||game.secuencia||LUZ.activa)return;
@@ -777,7 +788,7 @@ function pulsarF(){if(!game.started||game.pausa||game.secuencia||LUZ.activa)retu
   const d=Math.hypot(player.x-PIE.x,player.z-PIE.z);
   if(d<4&&Math.abs(player.y-PIE.y)<1.6)empezarSubir();
   else{game.autopiloto={};toast('¡Trineo!','Los renos vienen a buscarte.',true);}}
-function empezarSubir(){game.autopiloto=null;pg.updateMatrixWorld(true);TRINEO.grupo.attach(PNPIE.grupo);const g=PNPIE.grupo;
+function empezarSubir(){game.autopiloto=null;if(PARA.on)cerrarParacaidas();PIE.pic=0;pg.updateMatrixWorld(true);TRINEO.grupo.attach(PNPIE.grupo);const g=PNPIE.grupo;
   game.secuencia={tipo:'subir',t:0,p0:g.position.clone(),y0:g.rotation.y};}
 // los renos vuelan solos hasta Papá Noel y aterrizan con él a la izquierda del trineo
 function autopiloto(dt){const lx=Math.sin(PIE.h),lz=-Math.cos(PIE.h);const tx=PIE.x-2.4*lx,tz=PIE.z-2.4*lz;
@@ -797,30 +808,37 @@ function updateSecuencia(dt){const S=game.secuencia;if(!S||game.pausa||!PNPIE)re
     let pos=ASIENTO,yaw=0;const e={vel:0,agache:0,alcance:0,carga:SACO.enMano?1:0,aire:0};
     e.agache=1-ss01(0,0.5,t);
     if(t>0.5){const k=ss01(0.5,1.05,t);pos=mezcla(ASIENTO,DETRAS,k);yaw=k*Math.PI;e.vel=t<1.05?1.2:0;}
-    if(t>1.1){e.agache=ss01(1.1,1.6,t)*(1-ss01(1.65,2.3,t));e.alcance=e.agache;if(t>=1.6&&!SACO.enMano)cogerSaco();e.carga=ss01(1.65,2.3,t);}
-    if(t>2.3){yaw=Math.PI-ss01(2.3,2.6,t)*Math.PI/2;pos=mezcla(DETRAS,SALIDA,ss01(2.3,2.6,t));e.vel=t<2.6?1:0;}
-    if(t>2.6){if(!S.salto){S.salto=true;sonar('salto');S.alto=alt<3;S.fin=S.alto?[2.2,(player.gy-player.y),-0.3]:[2.1,0.7,-0.3];S.dur=S.alto?0.7:0.45;}
-      const k=clamp((t-2.6)/S.dur,0,1);const p=mezcla(SALIDA,S.fin,k);p[1]+=Math.sin(k*Math.PI)*0.9;pos=p;yaw=Math.PI/2;e.aire=k<1?1:0;
+    if(t>1.1){e.agache=ss01(1.1,1.6,t)*(1-ss01(1.65,2.3,t));e.alcance=e.agache;if(t>=1.6&&!SACO.enMano&&!SACO.espalda)cogerSaco();e.carga=ss01(1.65,2.3,t);}
+    // se lo echa a la espalda: lo tiene un momento por encima del hombro, lo suelta detrás y baja el brazo
+    if(t>2.3){if(t>=2.5&&SACO.enMano)alaEspalda();e.carga=1-ss01(2.5,2.9,t);e.agache=0;e.alcance=0;}
+    const u=t-0.6;
+    if(u>2.3){yaw=Math.PI-ss01(2.3,2.6,u)*Math.PI/2;pos=mezcla(DETRAS,SALIDA,ss01(2.3,2.6,u));e.vel=u<2.6?1:0;}
+    if(u>2.6){if(!S.salto){S.salto=true;sonar('salto');S.alto=alt<3;S.fin=S.alto?[2.2,(player.gy-player.y),-0.3]:[2.1,0.7,-0.3];S.dur=S.alto?0.7:0.45;}
+      const k=clamp((u-2.6)/S.dur,0,1);const p=mezcla(SALIDA,S.fin,k);p[1]+=Math.sin(k*Math.PI)*0.9;pos=p;yaw=Math.PI/2;e.aire=k<1?1:0;
       if(k>=1){// ya está fuera: pasa a ser libre en el mundo
         g.updateWorldMatrix(true,false);g.getWorldPosition(_p1);const fw=g.getWorldDirection(_p2);scene.attach(g);
         PIE.x=_p1.x;PIE.z=_p1.z;PIE.y=_p1.y;PIE.h=Math.atan2(fw.z,fw.x);PIE.vy=S.alto?0:-2;PIE.vel=0;PIE.aire=!S.alto;PIE.gy=S.alto?_p1.y:player.gy;
         game.secuencia=null;game.aPie=true;camInit=false;
-        toast('¡Con el saco!','Anda con W A S D, Mayús para correr, Espacio para saltar (mantén en el aire para volar con magia). E deja un regalo, F llama al trineo.',true);return;}}
+        toast('¡Con el saco a la espalda!','Anda con W A S D, Mayús para correr, Espacio para saltar (mantén en el aire para volar con magia). Si caes desde alto, Q abre el paracaídas. E deja un regalo, F llama al trineo.',true);return;}}
     ponerLocal(pos,yaw);PNPIE.animar(dt,e);return;}
-  if(S.tipo==='subir'){S.t+=dt;const t=S.t;const e={vel:0,agache:0,alcance:0,carga:1,aire:0};let pos=[S.p0.x,S.p0.y,S.p0.z],yaw=S.y0;
+  if(S.tipo==='subir'){S.t+=dt;const t=S.t;const e={vel:0,agache:0,alcance:0,carga:SACO.enMano?1:0,aire:0};let pos=[S.p0.x,S.p0.y,S.p0.z],yaw=S.y0;
     const haciaSalida=Math.atan2(SALIDA[0]-S.p0.x,SALIDA[2]-S.p0.z);
     yaw=S.y0+angDiff(S.y0,haciaSalida)*ss01(0,0.3,t);
     if(t>0.3){if(!S.salto){S.salto=true;sonar('salto');}const k=ss01(0.3,1.0,t);pos=mezcla(pos,SALIDA,k);pos[1]+=Math.sin(k*Math.PI)*0.8;e.aire=t<1.0?1:0;}
     if(t>1.0){yaw=haciaSalida+angDiff(haciaSalida,Math.PI)*ss01(1.0,1.3,t);pos=mezcla(SALIDA,DETRAS,ss01(1.0,1.3,t));e.vel=t<1.3?1:0;}
-    if(t>1.3){e.carga=1-ss01(1.3,1.9,t);e.agache=ss01(1.4,1.9,t)*(1-ss01(1.95,2.4,t));e.alcance=e.agache;if(t>=1.9&&SACO.enMano)dejarSaco();}
-    if(t>2.4){const k=ss01(2.4,2.9,t);yaw=Math.PI*(1-k);pos=mezcla(DETRAS,ASIENTO,k);e.vel=t<2.9?1.2:0;}
-    if(t>2.9){e.agache=ss01(2.9,3.3,t)*0.9;}
-    if(t>3.3){g.visible=false;scene.attach(g);game.santaSentado=true;game.aPie=false;game.secuencia=null;camInit=false;toast('¡Al trineo!','W para avanzar, Espacio para subir.',true);return;}
+    // echa la mano por encima del hombro, coge el saco de la espalda y lo baja hasta su sitio
+    if(t>1.3){e.carga=ss01(1.3,1.6,t);if(t>=1.55&&SACO.espalda)deLaEspalda();}
+    if(t>1.65){e.carga=1-ss01(1.65,2.25,t);e.agache=ss01(1.75,2.25,t)*(1-ss01(2.3,2.75,t));e.alcance=e.agache;if(t>=2.25&&SACO.enMano)dejarSaco();}
+    if(t>2.75){const k=ss01(2.75,3.25,t);yaw=Math.PI*(1-k);pos=mezcla(DETRAS,ASIENTO,k);e.vel=t<3.25?1.2:0;}
+    if(t>3.25){e.agache=ss01(3.25,3.65,t)*0.9;}
+    if(t>3.65){g.visible=false;scene.attach(g);game.santaSentado=true;game.aPie=false;game.secuencia=null;camInit=false;toast('¡Al trineo!','W para avanzar, Espacio para subir.',true);return;}
     ponerLocal(pos,yaw);PNPIE.animar(dt,e);}}
-function updatePie(dt){if(!PNPIE)return;colgarSaco(dt);if(!game.aPie||game.secuencia)return;
+function updatePie(dt){if(!PNPIE)return;colgarSaco(dt);actualizarTela(dt);if(!game.aPie||game.secuencia)return;
   if(!game.pausa){
     const up=keys.KeyW||keys.ArrowUp||touch.G,down=keys.KeyS||keys.ArrowDown||touch.B,left=keys.KeyA||keys.ArrowLeft||touch.L,right=keys.KeyD||keys.ArrowRight||touch.R;
-    const corre=keys.ShiftLeft||keys.ShiftRight;const vmax=PIE.aire?7:(corre?8.5:3.4);
+    if(PARA.on)volarParacaidas(dt,up,down,left,right);
+    else{
+    const corre=keys.ShiftLeft||keys.ShiftRight;const vmax=PIE.aire?(PIE.pic>0.5?14:7):(corre?8.5:3.4);
     PIE.vel+=clamp((up?vmax:0)-(down?2.2:0)-PIE.vel,-16*dt,9*dt);
     const st=clamp((right?1:0)-(left?1:0)+MANDO.sx,-1,1);PIE.h+=st*2.6*dt;PIE.giro=lerp(PIE.giro,st,Math.min(1,dt*6));
     const nx=PIE.x+Math.cos(PIE.h)*PIE.vel*dt,nz=PIE.z+Math.sin(PIE.h)*PIE.vel*dt;
@@ -829,13 +847,94 @@ function updatePie(dt){if(!PNPIE)return;colgarSaco(dt);if(!game.aPie||game.secue
     else{PIE.x=nx;PIE.z=nz;if(top!==null)PIE.gy=top;}
     if(keys.Space&&!PIE.aire){PIE.vy=7.5;PIE.aire=true;sonar('salto');}
     PIE.flota=keys.Space&&PIE.aire&&PIE.vy<6&&PIE.y<PIE.gy+90;
-    if(PIE.aire){if(PIE.flota)PIE.vy=lerp(PIE.vy,5.5,Math.min(1,dt*3));else PIE.vy-=20*dt;const term=(keys.ShiftLeft||keys.ShiftRight)?-26:-10;if(PIE.vy<term)PIE.vy=term;}
+    // caída libre: si cae deprisa y le queda altura, se pone en picado (cabeza por delante); cerca del suelo se endereza
+    const alt=PIE.y-PIE.gy,picObj=PIE.aire&&!PIE.flota&&PIE.vy<-6&&alt>Math.max(5,-PIE.vy*0.4)?1:0;
+    PIE.pic=lerp(PIE.pic,picObj,Math.min(1,dt*(picObj?2.2:5)));
+    if(PIE.aire){if(PIE.flota)PIE.vy=lerp(PIE.vy,5.5,Math.min(1,dt*3));else PIE.vy-=20*dt;
+      const term=corre?lerp(26,58,PIE.pic):lerp(10,42,PIE.pic);if(PIE.vy<-term)PIE.vy=lerp(PIE.vy,-term,Math.min(1,dt*3));}
     PIE.y+=PIE.vy*dt;
-    if(PIE.y<=PIE.gy){PIE.y=PIE.gy;if(PIE.aire&&PIE.vy<-8)toast('¡Aterrizaje!','',true);PIE.vy=0;PIE.aire=false;}
+    if(PIE.y<=PIE.gy){PIE.y=PIE.gy;if(PIE.aire&&PIE.vy<-8){PIE.impacto=clamp(-PIE.vy/30,0.45,1);toast(PIE.vy<-30?'¡Menudo golpe!':'¡Aterrizaje!',PIE.vy<-30?'La próxima vez abre el paracaídas con Q.':'',true);}PIE.vy=0;PIE.aire=false;PIE.pic=0;}
     else if(!PIE.aire){if(PIE.y-PIE.gy<0.6)PIE.y=PIE.gy;else{PIE.aire=true;PIE.vy=0;}}
     if(PIE.flota)chispas(PNPIE.grupo.position,3,0xffe08a,1.2);}
-  PNPIE.grupo.position.set(PIE.x,PIE.y,PIE.z);PNPIE.grupo.rotation.set(0,Math.PI/2-PIE.h,0);
-  PNPIE.animar(dt,{vel:PIE.aire?0:PIE.vel,aire:PIE.aire,giro:PIE.giro,carga:SACO.enMano?1:0});}
+    PIE.impacto=Math.max(0,PIE.impacto-dt*1.5);}
+  // postura: de pie, en picado (inclinado según hacia dónde cae) o colgado del paracaídas, que lo balancea
+  const g=PNPIE.grupo;let pitch=0,roll=0,piv=0.95;
+  if(PARA.on){pitch=-PARA.sf*PARA.colg+PIE.pic*PIE.ang;roll=-PARA.sr*PARA.colg;piv=PIVOTE;}
+  else{PIE.ang=lerp(PIE.ang,clamp(Math.atan2(-PIE.vy,Math.max(0.5,Math.abs(PIE.vel))),0.55,1.45),Math.min(1,dt*4));pitch=PIE.pic*PIE.ang;}
+  g.quaternion.setFromEuler(_e1.set(pitch,Math.PI/2-PIE.h,roll,'YXZ'));_p1.set(0,piv,0).applyQuaternion(g.quaternion);g.position.set(PIE.x-_p1.x,PIE.y+piv-_p1.y,PIE.z-_p1.z);
+  const imp=PIE.impacto>0?Math.sin(Math.min(1,PIE.impacto)*Math.PI*0.5):undefined;
+  PNPIE.animar(dt,{vel:PIE.aire?0:PIE.vel,aire:PIE.aire&&!PARA.on,giro:PIE.giro,carga:SACO.enMano?1:0,picado:PIE.pic,colgado:PARA.on?PARA.colg:0,tiron:PARA.on?PARA.tiron:0,agache:imp});}
+
+/* =========================================================
+   PARACAÍDAS (Q mientras cae): sale de la boca del saco, se estiran las cuerdas y la vela se infla.
+   Vuela como uno de verdad: sustentación y resistencia del aire sobre la vela (relativas al viento),
+   planea hacia delante, A/D tiran de los mandos para girar, S frena (bien dado justo antes de tocar el suelo,
+   aterriza suave), W baja más deprisa. Papá Noel cuelga debajo como un péndulo y se balancea con los tirones.
+   ========================================================= */
+const PIVOTE=1.42;                          // de dónde cuelga Papá Noel (los hombros)
+const PARA={on:false,fase:'',t:0,v:new THREE.Vector3(),sf:0,sfv:0,sr:0,srv:0,giro:0,freno:0,acel:0,tiron:0,colg:0,grupo:null,tela:null,mats:[],cv:new THREE.Vector3(),cq:new THREE.Quaternion()};
+const VIENTO={dir:Math.random()*Math.PI*2,base:2.5+Math.random()*3.5,v:new THREE.Vector3(),der:new THREE.Vector3()};
+// viento: una dirección de fondo, rachas que suben y bajan y que gira un poco; arriba sopla más que a ras de suelo
+function vientoEn(alt,out){const t=simT,r=1+0.35*Math.sin(t*0.31)+0.22*Math.sin(t*0.97+1.3)+0.12*Math.sin(t*2.3+0.4),d=VIENTO.dir+0.3*Math.sin(t*0.13)+0.12*Math.sin(t*0.71+2);
+  const k=VIENTO.base*r*clamp(0.45+alt/120,0.45,1.5);return out.set(Math.cos(d)*k,0.4*Math.sin(t*1.7)*r,Math.sin(d)*k);}
+setTimeout(()=>modelLoader().load(import.meta.env.BASE_URL+'modelos/paracaidas.glb',gl=>{const g=new THREE.Group(),t=new THREE.Group();t.add(gl.scene);g.add(t);
+  gl.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.material=o.material.clone();o.material.side=THREE.DoubleSide;PARA.mats.push(o.material);}});
+  g.visible=false;scene.add(g);PARA.grupo=g;PARA.tela=t;},undefined,e=>console.warn('No se pudo cargar el paracaídas',e)),3000);
+function abrirParacaidas(){if(!game.started||game.pausa||!game.aPie||game.secuencia||PARA.on)return;
+  if(!PIE.aire){toast('Paracaídas','Solo se abre cuando vas cayendo.',true);return;}
+  if(!PARA.grupo){toast('Un momento','El paracaídas aún se está cargando…',true);return;}
+  if(PIE.y-PIE.gy<6){toast('¡Muy bajo!','Ya no da tiempo a abrir el paracaídas.',true);return;}
+  PARA.on=true;PARA.fase='abriendo';PARA.t=0;PARA.v.set(Math.cos(PIE.h)*PIE.vel,PIE.vy,Math.sin(PIE.h)*PIE.vel);
+  PARA.sf=0;PARA.sfv=0;PARA.sr=0;PARA.srv=0;PARA.giro=0;PARA.freno=0;PARA.acel=0;PARA.colg=0;PIE.flota=false;
+  for(const m of PARA.mats){m.transparent=false;m.opacity=1;m.needsUpdate=true;}PARA.grupo.visible=true;sonar('para');
+  toast('¡Paracaídas!','A D para girar, S para frenar (justo antes de tocar el suelo), W para bajar más rápido.',true);}
+function cerrarParacaidas(){if(!PARA.on)return;PARA.on=false;PARA.fase='cerrando';PARA.t=0;PARA.cv.copy(PARA.v).multiplyScalar(0.35);PARA.cq.copy(PARA.grupo.quaternion);}
+const _pw=new THREE.Vector3(),_pa=new THREE.Vector3(),_pac=new THREE.Vector3(),_pf=new THREE.Vector3(),_pr=new THREE.Vector3(),_pl=new THREE.Vector3();
+const P_G=9.81,P_KS=P_G/100,P_GL=Math.atan(1/2.6);   // vela de 10 m/s de velocidad, planeo 2,6 : 1
+function volarParacaidas(dt,up,down,left,right){const P=PARA;P.t+=dt;
+  const ab=P.fase==='abriendo'?ss01(0.15,0.85,P.t):1,lf=P.fase==='abriendo'?ss01(0.6,1.5,P.t):1;if(P.fase==='abriendo'&&P.t>1.6)P.fase='abierto';
+  P.colg=Math.min(1,P.colg+dt*(P.t>0.3?2.5:0));PIE.pic=lerp(PIE.pic,0,Math.min(1,dt*5));
+  // los mandos tardan un poco en hacer efecto
+  const st=clamp((right?1:0)-(left?1:0)+MANDO.sx,-1,1);P.giro=lerp(P.giro,st,Math.min(1,dt*2.5));P.freno=lerp(P.freno,down?1:0,Math.min(1,dt*3));P.acel=lerp(P.acel,up?1:0,Math.min(1,dt*2));
+  P.tiron=clamp(Math.max(0,P.giro)+P.freno*0.8,0,1);PIE.giro=P.giro;
+  PIE.h+=P.giro*0.7*ab*dt;
+  const alt=PIE.y-PIE.gy;vientoEn(alt,_pw);
+  _pf.set(Math.cos(PIE.h),0,Math.sin(PIE.h));_pr.set(-Math.sin(PIE.h),0,Math.cos(PIE.h));
+  let af=0,ar=0,au=0;const n=4,h=dt/n;
+  for(let i=0;i<n;i++){_pa.copy(P.v).sub(_pw);const V=Math.max(0.1,_pa.length());
+    const kl=P_KS*Math.cos(P_GL)*ab*lf*Math.min(1,(12/V)**2)*(1+0.55*P.freno-0.12*P.acel-0.15*Math.abs(P.giro));
+    const kd=P_KS*Math.sin(P_GL)*ab*(1+1.5*P.freno-0.08*P.acel+0.2*Math.abs(P.giro))+0.0045*(1-ab)+0.0004;
+    _pac.copy(_pa).multiplyScalar(-kd*V);                                   // resistencia
+    _pl.crossVectors(_pr,_pa).multiplyScalar(kl*V);_pac.add(_pl);            // sustentación (perpendicular al aire, hacia arriba y adelante)
+    const lat=_pa.dot(_pr);_pac.addScaledVector(_pr,-0.08*ab*lat*Math.abs(lat)); // la vela no deja que derrape de lado
+    const m=_pac.length();if(m>34)_pac.multiplyScalar(34/m);                 // el tirón de la apertura, como mucho unos 3,5 g
+    af+=_pac.dot(_pf)/n;ar+=_pac.dot(_pr)/n;au+=_pac.y/n;
+    P.v.addScaledVector(_pac,h);P.v.y-=P_G*h;}
+  // Papá Noel cuelga como un péndulo: se queda atrás cuando la vela tira, sale hacia fuera en los giros
+  const Lp=4.5;P.sfv+=((-Math.max(2,au)*Math.sin(P.sf)-af*Math.cos(P.sf))/Lp-1.6*P.sfv)*dt;P.sf=clamp(P.sf+P.sfv*dt,-1,1);
+  P.srv+=((-Math.max(2,au)*Math.sin(P.sr)-ar*Math.cos(P.sr))/Lp-1.6*P.srv)*dt;P.sr=clamp(P.sr+P.srv*dt,-1,1);
+  PIE.x+=P.v.x*dt;PIE.z+=P.v.z*dt;PIE.y+=P.v.y*dt;PIE.vy=P.v.y;PIE.vel=P.v.x*_pf.x+P.v.z*_pf.z;
+  const top=calibrated?groundAt(PIE.x,PIE.z,PIE.y+25,400):null;if(top!==null)PIE.gy=top;
+  if(PIE.y<=PIE.gy)aterrizarParacaidas();}
+function aterrizarParacaidas(){const vy=-PARA.v.y,vh=PARA.v.x*Math.cos(PIE.h)+PARA.v.z*Math.sin(PIE.h);
+  PIE.y=PIE.gy;PIE.aire=false;PIE.vy=0;PIE.pic=0;PIE.vel=clamp(vh,0,6);   // corre unos pasos para frenar
+  const duro=vy>5.2;PIE.impacto=duro?clamp((vy-3)/5,0.5,1):0.3;
+  toast(duro?'¡Aterrizaje duro!':'¡Aterrizaje perfecto!',duro?'Frena con S justo antes de tocar el suelo.':'',true);cerrarParacaidas();}
+// lo que se ve de la vela: apertura desde el saco, respiración con el viento, y al aterrizar se cae hacia delante y se recoge
+function actualizarTela(dt){const P=PARA;if(!P.grupo||!P.grupo.visible)return;const g=P.grupo,T=P.tela;
+  if(P.on){if(SACO.espalda&&TRINEO.saco)TRINEO.saco.getWorldPosition(_p1);else PNPIE.espalda.getWorldPosition(_p1);
+    g.position.copy(_p1);g.quaternion.copy(PNPIE.grupo.quaternion);
+    if(PIE.pic>0.01)g.quaternion.multiply(_q3.setFromEuler(_e1.set(-PIE.pic*PIE.ang,0,0)));
+    const t=P.t,sy=lerp(0.05,1,ss01(0.05,0.5,t)),sz=lerp(0.05,0.35,ss01(0.05,0.5,t))+0.65*ss01(0.5,1.0,t),k=clamp((t-0.5)/0.6,0,1);
+    const sx=t<0.5?lerp(0.05,0.18,ss01(0.05,0.5,t)):0.18+0.82*(1+2.2*Math.pow(k-1,3)+1.2*Math.pow(k-1,2));   // se infla con un pequeño rebote
+    const resp=1+Math.sin(simT*2.3)*0.012+Math.sin(simT*5.1)*0.006*(1+P.freno);
+    T.scale.set(sx*resp,sy,sz/resp);T.rotation.set(-0.1*P.freno+0.05*P.acel,0,Math.sin(t*9)*0.18*(1-ss01(0.4,1.4,t))+P.giro*0.08);}
+  else if(P.fase==='cerrando'){P.t+=dt;const t=P.t;P.cv.multiplyScalar(Math.max(0,1-dt*1.5));g.position.addScaledVector(P.cv,dt);
+    const c=ss01(0,1.3,t);g.quaternion.copy(P.cq).multiply(_q3.setFromEuler(_e1.set(c*1.4,0,0)));g.position.y-=dt*0.9*c*(g.position.y>PIE.gy+0.3?1:0);
+    T.scale.set(lerp(T.scale.x,0.85,Math.min(1,dt*2)),lerp(1,0.3,c),lerp(T.scale.z,0.6,Math.min(1,dt*2)));
+    if(t>1.4){const o=1-ss01(1.4,2.2,t);for(const m of P.mats){if(!m.transparent){m.transparent=true;m.needsUpdate=true;}m.opacity=o;}}
+    if(t>2.2){g.visible=false;P.fase='';}}}
+function actualizarViento(dt){vientoEn(Math.max(0,camera.position.y-(game.aPie?PIE.gy:player.gy)),VIENTO.v);VIENTO.der.addScaledVector(VIENTO.v,dt*0.8);nieveU.uDer.value.copy(VIENTO.der);}
 
 /* ---------- chispas: estela de los regalos, magia al volar y fuegos al entregar ---------- */
 const CH_N=1500;const chGeo=new THREE.BufferGeometry();const chP=new Float32Array(CH_N*3),chC=new Float32Array(CH_N*3),chV=new Float32Array(CH_N*3),chT=new Float32Array(CH_N);let chI=0;
@@ -980,7 +1079,7 @@ document.querySelectorAll('#pausa [data-nieve]').forEach(b=>b.onclick=()=>{AJ.ni
 document.querySelectorAll('#pausa [data-modo]').forEach(b=>b.onclick=()=>{cerrarPausa();if(b.dataset.modo==='reparto')empezarReparto();else{acabarReparto();toast('Modo libre','Vuela por donde quieras.',true);}});
 document.querySelectorAll('#pausa .tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#pausa .tabs button').forEach(x=>x.classList.toggle('sel',x===b));document.querySelectorAll('#pausa .panel').forEach(p=>p.hidden=p.id!==b.dataset.tab);});
 $('pSon').onchange=()=>{if(AUD.on!==$('pSon').checked)toggleSound();};
-$('pSeguir').onclick=cerrarPausa;$('pReset').onclick=()=>{cerrarPausa();resetCar();};$('pSalir').onclick=()=>{location.href=location.pathname;};
+$('pSeguir').onclick=cerrarPausa;$('pSalir').onclick=()=>{location.href=location.pathname;};
 $('bMenu').onclick=()=>abrirPausa();
 $('finOtra').onclick=()=>{$('fin').hidden=true;empezarReparto();};$('finLibre').onclick=()=>{$('fin').hidden=true;acabarReparto();toast('Modo libre','Vuela por donde quieras.',true);};$('finSalir').onclick=()=>{location.href=location.pathname;};
 function aplicarAjustes(){FLY.vmax=AJ.vmax/3.6;$('fps').hidden=!AJ.fps;}
@@ -1015,8 +1114,8 @@ function updateArbol(dt){if(!ARBOL){if(calibrated&&game.started)plantarArbolNavi
 
 const spdEl=$('spd');const clock=new THREE.Clock();let simT=0,hudT=0,slowT=0,fpsN=0,fpsT0=performance.now(),warm=0;
 function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),0.1);simT+=dt;warm+=dt;
-  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);updateSecuencia(dt);updatePie(dt);updateRegalos(dt);updateChispas(dt);updateReparto(dt);updateLuz(dt);updateArbol(dt);
-  updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);updateSonido(dt,game.aPie||game.secuencia?0:fs);
+  const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);updateSecuencia(dt);updatePie(dt);actualizarViento(dt);updateRegalos(dt);updateChispas(dt);updateReparto(dt);updateLuz(dt);updateArbol(dt);
+  updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);updateSonido(dt,game.aPie||game.secuencia?0:fs,game.aPie&&PIE.aire?(PARA.on?_pa.length():Math.hypot(PIE.vy,PIE.vel)*1.3):0);
   if(tiles){camera.updateMatrixWorld();tiles.update();tryCalibrate();}
   slowT+=dt;if(slowT>1){slowT=0;updateAttribution();}
   hudT+=dt;if(hudT>0.05){hudT=0;$('kmh').textContent=LUZ.fase==='tunel'?'∞':Math.round(Math.abs(game.aPie?PIE.vel:fs)*3.6);spdEl.style.setProperty('--v',Math.min(1,Math.abs(fs)*3.6/200).toFixed(3));$('gear').textContent=game.aPie?(PIE.aire?'A PIE · '+Math.max(0,Math.round(PIE.y-PIE.gy))+' m':'A PIE'):'ALT '+Math.max(0,Math.round(player.y-player.gy))+' m';drawMinimap();}
@@ -1046,4 +1145,4 @@ function llegadaPortal(){if(!TUNEL)TUNEL=crearTunel();destello();zumbido(AUD.ctx
 if(CFG.auto){const iv=setInterval(()=>{if(game.started){clearInterval(iv);return;}if(!$('start').disabled){clearInterval(iv);$('start').click();llegadaPortal();dispatchEvent(new Event('worldclaus-llegada'));}},300);}
 // el sonido necesita un gesto del usuario: se reanuda con la primera tecla o clic
 const reanudar=()=>{if(AUD.ctx&&AUD.ctx.state==='suspended')AUD.ctx.resume();};addEventListener('keydown',reanudar);addEventListener('pointerdown',reanudar);
-if(location.search.includes('debug'))window.__wc={game,PIE,player,REP,LUZ,SACO,renderer,scene,sun,AJ,get composer(){return composer;},get arbol(){return ARBOL;},get pn(){return PNPIE;}};
+if(location.search.includes('debug'))window.__wc={game,PIE,PARA,VIENTO,player,REP,LUZ,SACO,keys,renderer,scene,sun,AJ,get composer(){return composer;},get arbol(){return ARBOL;},get pn(){return PNPIE;}};

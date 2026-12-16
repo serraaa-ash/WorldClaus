@@ -237,7 +237,7 @@ export function crearTrineo() {
   const riendas = [];
   for (const s of [1, -1]) riendas.push(tubo([[s * 0.12, 1.165, 0.1], [s * 0.18, 1.18, 0.9], [s * 0.3, 1.32, 2.0], [s * 0.36, 1.48, 3.2]], 0.008, M.correa, grupo, 40));
 
-  let t = 0, pn = null, nuevos = null, caja = null, curva = 0, manos = null;
+  let t = 0, ph = 0, pn = null, nuevos = null, caja = null, curva = 0, manos = null;
   // estado de los muelles: curva vertical del tiro y balanceo del trineo
   const D = { vyL: 0, cv: 0, sx: 0, svx: 0, sy: 0, svy: 0, syaw: 0, svyaw: 0, sroll: 0, svroll: 0, spit: 0, svpit: 0 };
   const muelle = (k, z, x, v, obj, dt) => { const a = (obj - x) * k - v * 2 * z * Math.sqrt(k); v += a * dt; return [x + v * dt, v]; };
@@ -353,6 +353,8 @@ export function crearTrineo() {
       D.cv += ((cvObj < 0 ? cvObj * aire : cvObj) - D.cv) * Math.min(1, dt * 3);   // cerca del suelo no se curvan hacia abajo
       if (pn) pn.animar(dt, giro, vel);
       const ritmo = 1.4 + Math.min(2.6, v * 0.05);
+      // la fase se acumula: si se calculara como t·ritmo, al acelerar (ritmo cambiando) la fase daría saltos enormes y los renos botarían a lo loco
+      ph += dt * ritmo;
       for (const w of ruedas) w.rotation.x += vel * dt / 0.45;
       if (api.renosNuevos) {
         // el tiro se curva hacia el lado del giro y hacia arriba o abajo: cada reno va por su sitio en la curva y mira hacia ella
@@ -361,7 +363,7 @@ export function crearTrineo() {
           const d = r.z0 - Z0, off = -curva * K * d * d, pend = -2 * curva * K * d;
           const offY = D.cv * KV * d * d, pendY = 2 * D.cv * KV * d;
           // cada reno va a su ritmo: en el aire galopa dando saltos, unos arriba y otros abajo
-          const fase = t * ritmo * Math.PI * 2 * 0.7 + i * 1.37;
+          const fase = ph * Math.PI * 2 * 0.7 + i * 1.37;
           const salto = Math.sin(fase) * (0.05 + 0.13 * aire) * fuerza + Math.sin(t * 1.3 + i * 2.1) * 0.06 * aire * (1 - fuerza);
           r.grupo.position.set(r.x0 * Math.cos(Math.atan(pend)) + off + Math.sin(t * 0.8 + i) * 0.05 * aire, offY + salto, r.z0 - Math.abs(off) * 0.12 - Math.abs(offY) * 0.1);
           r.grupo.rotation.set(-Math.atan(pendY) - Math.cos(fase) * 0.06 * fuerza * aire, Math.atan(pend), -curva * 0.12 * fuerza);
@@ -373,17 +375,17 @@ export function crearTrineo() {
         [D.sx, D.svx] = muelle(5, 0.35, D.sx, D.svx, curva * 0.35 * sv, dt);
         [D.syaw, D.svyaw] = muelle(6, 0.4, D.syaw, D.svyaw, -curva * 0.1 * sv, dt);
         [D.sroll, D.svroll] = muelle(7, 0.3, D.sroll, D.svroll, -curva * 0.12 * sv, dt);
-        [D.sy, D.svy] = muelle(8, 0.3, D.sy, D.svy, -D.cv * 0.35 + Math.sin(t * ritmo * Math.PI * 1.4) * 0.03 * fuerza * aire, dt);
+        [D.sy, D.svy] = muelle(8, 0.3, D.sy, D.svy, -D.cv * 0.35 + Math.sin(ph * Math.PI * 1.4) * 0.03 * fuerza * aire, dt);
         [D.spit, D.svpit] = muelle(7, 0.35, D.spit, D.svpit, D.cv * 0.08, dt);
         caja.position.set(D.sx, D.sy, 0); caja.rotation.set(-D.spit, D.syaw, D.sroll);
       }
       if (api.correas) rehacerCorreas();
       for (const r of renos) {
-        r.cuerpo.position.y = Math.sin(t * ritmo * Math.PI * 2) * 0.05 * fuerza;
-        r.cuerpo.rotation.x = Math.sin(t * ritmo * Math.PI * 2 + 0.6) * 0.04 * fuerza;
-        r.cab.rotation.x = Math.sin(t * ritmo * Math.PI * 2 + 1.2) * 0.08 * fuerza;
+        r.cuerpo.position.y = Math.sin(ph * Math.PI * 2) * 0.05 * fuerza;
+        r.cuerpo.rotation.x = Math.sin(ph * Math.PI * 2 + 0.6) * 0.04 * fuerza;
+        r.cab.rotation.x = Math.sin(ph * Math.PI * 2 + 1.2) * 0.08 * fuerza;
         for (const p of r.patas) {
-          const a = (t * ritmo + p.fase) * Math.PI * 2;
+          const a = (ph + p.fase) * Math.PI * 2;
           p.cad.rotation.x = Math.sin(a) * (p.del ? 0.55 : 0.5) * fuerza;
           p.rod.rotation.x = (p.del ? Math.max(0, -Math.cos(a)) * 1.1 : -Math.max(0, Math.cos(a)) * 0.9) * fuerza;
         }

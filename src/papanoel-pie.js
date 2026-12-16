@@ -16,6 +16,7 @@ const J = {
   caderaD: [-0.11, -0.22, 0], rodillaD: [-0.125, -0.46, 0.01], tobilloD: [-0.125, -0.84, -0.04],
   caderaI: [0.09, -0.22, 0], rodillaI: [0.165, -0.46, 0.01], tobilloI: [0.215, -0.84, -0.04],
 };
+export const ESPALDA = [0, 0.2, -0.24];   // en el hueso del pecho, entre los omóplatos
 const PADRE = { columna: 'raiz', pecho: 'columna', cabeza: 'pecho', hombroD: 'pecho', codoD: 'hombroD', manoD: 'codoD', caderaD: 'raiz', rodillaD: 'caderaD', tobilloD: 'rodillaD', caderaI: 'raiz', rodillaI: 'caderaI', tobilloI: 'rodillaI' };
 const NOMBRES = Object.keys(J);
 const I = Object.fromEntries(NOMBRES.map((n, i) => [n, i]));
@@ -93,11 +94,13 @@ export function crearPapaNoelPie(b) {
   const grupo = new THREE.Group(); grupo.add(cuerpo);
   // punto de agarre en la palma (para colgar el saco)
   const agarre = new THREE.Object3D(); agarre.position.set(-0.005, -0.12, 0.02); huesos.manoD.add(agarre);
+  // la espalda: de aquí cuelga el saco cuando se lo echa a la espalda (y de su boca sale el paracaídas)
+  const espalda = new THREE.Object3D(); espalda.position.set(ESPALDA[0], ESPALDA[1], ESPALDA[2]); huesos.pecho.add(espalda);
   const H = huesos;
   let t = 0, fase = 0, mira = 0, miraT = 0;
-  const S = { andar: 0, correr: 0, aire: 0, agache: 0, alcance: 0, carga: 0, saludo: 0, sentado: 0 };
+  const S = { andar: 0, correr: 0, aire: 0, agache: 0, alcance: 0, carga: 0, saludo: 0, sentado: 0, picado: 0, colgado: 0, tiron: 0 };
   return {
-    grupo, huesos, agarre,
+    grupo, huesos, agarre, espalda,
     // e: { vel (m/s), aire (0/1), agache 0..1, alcance 0..1 (brazo hacia el suelo), carga 0..1 (saco al hombro), saludo 0/1, giro, vy }
     animar(dt, e) {
       t += dt; const k = Math.min(1, dt * 8);
@@ -105,7 +108,8 @@ export function crearPapaNoelPie(b) {
       S.andar = lerp(S.andar, Math.min(1, v / 1.6) * (1 - (e.aire ? 1 : 0)), k);
       S.correr = lerp(S.correr, Math.min(1, Math.max(0, (v - 4) / 4)), k);
       S.aire = lerp(S.aire, e.aire ? 1 : 0, Math.min(1, dt * 6));
-      for (const q of ['agache', 'alcance', 'carga', 'saludo', 'sentado']) S[q] = e[q] !== undefined ? e[q] : lerp(S[q], 0, k);
+      for (const q of ['agache', 'alcance', 'carga', 'saludo', 'sentado', 'picado', 'colgado', 'tiron']) S[q] = e[q] !== undefined ? e[q] : lerp(S[q], 0, k);
+      const vib = Math.sin(t * 23) * 0.5 + Math.sin(t * 37 + 1) * 0.5;   // el aire sacude brazos y piernas en la caída
       fase += dt * (v > 0.05 ? (1.6 + v * 0.36) : 0) * Math.sign(e.vel || 1);
       const a = fase * Math.PI;   // un paso por cada media vuelta
       const amp = S.andar * (0.5 + 0.35 * S.correr);
@@ -120,6 +124,9 @@ export function crearPapaNoelPie(b) {
         cad = lerp(cad, -0.35 - (sgn > 0 ? 0.15 : -0.05), S.aire); rod = lerp(rod, 0.75, S.aire); tob = lerp(tob, 0.25, S.aire);
         cad = lerp(cad, -1.05, S.agache); rod = lerp(rod, 1.75, S.agache); tob = lerp(tob, -0.55, S.agache);
         cad = lerp(cad, -1.45, S.sentado); rod = lerp(rod, 1.45, S.sentado); tob = lerp(tob, 0.05, S.sentado);
+        // en picado: piernas juntas y estiradas, puntas hacia atrás; colgado del paracaídas: piernas sueltas que se balancean
+        cad = lerp(cad, 0.1 + vib * 0.03 * sgn, S.picado); rod = lerp(rod, 0.08, S.picado); tob = lerp(tob, 0.55, S.picado);
+        cad = lerp(cad, -0.22 + Math.sin(t * 1.3 + (sgn > 0 ? 0 : 1.9)) * 0.1, S.colgado); rod = lerp(rod, 0.28 + Math.sin(t * 1.1 + sgn) * 0.08, S.colgado); tob = lerp(tob, 0.35, S.colgado);
         H['cadera' + lado].rotation.set(cad, 0, sgn > 0 ? 0.02 : -0.02); H['rodilla' + lado].rotation.set(rod, 0, 0); H['tobillo' + lado].rotation.set(tob, 0, 0);
       };
       pierna('D', 1); pierna('I', -1);
@@ -129,14 +136,17 @@ export function crearPapaNoelPie(b) {
       H.raiz.position.z = J.raiz[2] - S.agache * 0.06;
       H.raiz.rotation.set(0.08 * S.correr * S.andar + S.agache * 0.25, Math.sin(a) * 0.08 * amp, 0);
       const inclina = (e.giro || 0) * 0.1 * S.andar;
-      H.columna.rotation.set(0.05 * S.andar + S.agache * 0.45 + S.alcance * 0.25 - S.carga * 0.05, -Math.sin(a) * 0.06 * amp, inclina);
-      H.pecho.rotation.set(0.02 * S.correr + S.alcance * 0.15 + Math.sin(t * 1.6) * 0.012 * (1 - S.andar), -Math.sin(a) * 0.08 * amp, 0);
-      H.cabeza.rotation.set(-S.agache * 0.35 - S.alcance * 0.1 + Math.sin(t * 1.1) * 0.02, mir + (e.giro || 0) * 0.25, 0, 'YXZ');
+      H.columna.rotation.set(0.05 * S.andar + S.agache * 0.45 + S.alcance * 0.25 - S.carga * 0.05 - S.picado * 0.18 + S.colgado * 0.06, -Math.sin(a) * 0.06 * amp, inclina);
+      H.pecho.rotation.set(0.02 * S.correr + S.alcance * 0.15 + Math.sin(t * 1.6) * 0.012 * (1 - S.andar) - S.picado * 0.1, -Math.sin(a) * 0.08 * amp, 0);
+      H.cabeza.rotation.set(-S.agache * 0.35 - S.alcance * 0.1 + Math.sin(t * 1.1) * 0.02 - S.picado * 0.55 - S.colgado * (0.2 + Math.max(0, Math.sin(t * 0.4)) * 0.35), mir * (1 - S.picado) + (e.giro || 0) * 0.25, 0, 'YXZ');
       // brazo derecho: balanceo al andar, alcanzar el suelo, cargar el saco al hombro o saludar
       let hx = Math.sin(a) * 0.55 * amp, hz = -0.06 - 0.12 * S.aire, cx = -0.15 - 0.35 * S.correr * S.andar;
       hx = lerp(hx, -0.55, S.aire);
       hx = lerp(hx, -1.05, S.alcance); hz = lerp(hz, -0.05, S.alcance); cx = lerp(cx, -0.05, S.alcance);
       hx = lerp(hx, -1.55, S.carga); hz = lerp(hz, -0.25, S.carga); cx = lerp(cx, -2.6, S.carga);
+      // en picado el brazo va pegado al cuerpo hacia atrás; colgado, arriba agarrando el mando del paracaídas (tira de él para girar o frenar)
+      hx = lerp(hx, 0.5 + vib * 0.05, S.picado); hz = lerp(hz, -0.32 + vib * 0.04, S.picado); cx = lerp(cx, -0.05, S.picado);
+      hx = lerp(hx, lerp(-2.75, -1.7, S.tiron), S.colgado); hz = lerp(hz, -0.28, S.colgado); cx = lerp(cx, lerp(-0.3, -1.3, S.tiron), S.colgado);
       const ola = Math.sin(t * 9) * 0.35;
       hx = lerp(hx, -2.7, S.saludo); hz = lerp(hz, -0.35, S.saludo); cx = lerp(cx, -0.6 + ola, S.saludo);
       H.hombroD.rotation.set(hx, 0, hz); u.uAbre.value = Math.min(1, Math.max(0, (Math.hypot(hx, hz * 2) - 0.3) / 0.15)); H.codoD.rotation.set(cx, 0, 0); H.manoD.rotation.set(S.carga * 0.4, 0, S.saludo * 0.3);

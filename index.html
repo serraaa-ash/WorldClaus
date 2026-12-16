@@ -330,7 +330,6 @@ body.jugando #c{cursor:none!important}
     <button class="btn" id="bMapa" type="button">Cambiar calle</button>
     <button class="btn" id="bMap" type="button">Mapa<kbd>P</kbd></button>
     <button class="btn" id="bCam" type="button">Cámara<kbd>C</kbd></button>
-    <button class="btn" id="bReset" type="button">Recolocar<kbd>R</kbd></button>
     <button class="btn" id="bQual" type="button">Calidad media<kbd>G</kbd></button>
     <span class="btn" id="fps" style="pointer-events:none;font-variant-numeric:tabular-nums">-- FPS</span>
   </div>
@@ -349,17 +348,17 @@ body.jugando #c{cursor:none!important}
   <section class="panel" id="tPartida">
     <h3>Modo de juego</h3>
     <div class="modos"><button data-modo="libre" type="button"><b>Libre</b><span>Vuela con el trineo por donde quieras, sin tiempo.</span></button><button data-modo="reparto" type="button"><b>Reparto de regalos</b><span>5 minutos para dejar regalos en casas de toda la zona.</span></button></div>
-    <div class="fila"><button class="btn grande" id="pReset" type="button">Recolocar sobre la calle</button><button class="btn grande peligro" id="pSalir" type="button">Salir al menú principal</button></div>
+    <div class="fila"><button class="btn grande peligro" id="pSalir" type="button">Salir al menú principal</button></div>
   </section>
   <section class="panel" id="tControles" hidden>
     <div class="keys">
       <kbd>W / ↑</kbd><span>Avanzar (en el trineo hasta <span id="kVmax">200</span> km/h; a pie, andar)</span>
       <kbd>S / ↓</kbd><span>Frenar y retroceder</span><kbd>A D / ← →</kbd><span>Girar</span>
       <kbd>Espacio · Mayús</kbd><span>Trineo: subir y bajar. A pie: saltar (mantén en el aire para volar con magia) y correr</span>
-      <kbd>F</kbd><span>Bajarte del trineo con el saco / volver a subir (si está lejos, los renos vienen a por ti)</span>
+      <kbd>F</kbd><span>Bajarte del trineo con el saco a la espalda / volver a subir (si está lejos, los renos vienen a por ti)</span><kbd>Q</kbd><span>Abrir el paracaídas mientras caes (sale del saco)</span>
       <kbd>E</kbd><span>Lanzar un regalo</span><kbd>L</kbd><span>Velocidad de la luz (a la marca del mapa, al siguiente regalo o a otra zona)</span>
       <kbd>Ratón</kbd><span>Moverlo mueve la cámara; clic y arrastrar dirige el trineo (a los lados gira, arriba y abajo sube o baja)</span>
-      <kbd>C · P · R</kbd><span>Cámara · mapa · recolocar</span><kbd>Esc</kbd><span>Este menú</span>
+      <kbd>C · P</kbd><span>Cámara · mapa</span><kbd>Esc</kbd><span>Este menú</span>
     </div>
     <label class="aj">Sensibilidad del ratón<input type="range" min="0.3" max="2.5" step="0.1" data-aj="sens"><output></output></label>
     <label class="aj chk"><input type="checkbox" data-aj="invertir">Invertir el eje vertical del ratón</label>
@@ -458,9 +457,9 @@ body.jugando #c{cursor:none!important}
       <kbd>Espacio · Mayús</kbd><span>Subir · bajar</span>
       <kbd>P</kbd><span>Mapa grande: clic para marcar un sitio y te guía hasta allí</span>
       <kbd>C</kbd><span>Cambiar de cámara (persecución, primera persona, aérea)</span>
-      <kbd>F</kbd><span>Bajarte del trineo con el saco de regalos, y volver a subir</span>
+      <kbd>F</kbd><span>Bajarte del trineo colgándote el saco a la espalda, y volver a subir</span><kbd>Q</kbd><span>Abrir el paracaídas cuando vas cayendo (sale del saco)</span>
       <kbd>E · L</kbd><span>Lanzar un regalo · velocidad de la luz</span>
-      <kbd>R · G · M · Esc</kbd><span>Recolocar · calidad · sonido · menú de ajustes</span>
+      <kbd>G · M · Esc</kbd><span>Calidad · sonido · menú de ajustes</span>
       <kbd>Ratón</kbd><span>Arrastra para mirar alrededor · rueda para acercar o alejar · doble clic para centrar</span>
       <kbd>Ratón</kbd><span>Moverlo mueve la cámara. Clic y arrastrar dirige el trineo: a los lados gira, arriba y abajo sube o baja</span>
       <kbd>B</kbd><span>Mirar hacia atrás</span>
