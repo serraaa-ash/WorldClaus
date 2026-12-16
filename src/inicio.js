@@ -2,6 +2,7 @@
 import { buscarCalle, prepararCalle, RADIO } from './osm-vivo.js';
 import { iniciarPortada } from './portada.js';
 const $ = id => document.getElementById(id);
+document.documentElement.style.setProperty('--cursor', `url(${import.meta.env.BASE_URL}img/cursor.png) 4 5, auto`); document.documentElement.classList.add('cursor');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function abrirJuego(cfg) {
   document.title = 'WorldClaus · ' + cfg.name; $('plaqueKind').textContent = cfg.region; $('mapName').textContent = cfg.region;

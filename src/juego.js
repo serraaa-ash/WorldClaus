@@ -1037,7 +1037,7 @@ function begin(key){key=(key||'').trim();if(!key){$('loadTxt').textContent='Pega
   setTimeout(()=>{if(!calibrated){$('loadTxt').textContent='Está tardando: revisa que el token sea correcto (en Cesium ion, que incluya el recurso Google Photorealistic 3D Tiles). Puedes arrancar igualmente.';$('start').disabled=false;}},25000);}
 $('loadKey').onclick=()=>begin($('apikey').value);
 if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
-$('start').onclick=()=>{$('intro').hidden=true;game.started=true;camInit=false;camRig.yaw=player.h;canvas.focus();iniciarSonido();
+$('start').onclick=()=>{$('intro').hidden=true;game.started=true;document.body.classList.add('jugando');camInit=false;camRig.yaw=player.h;canvas.focus();iniciarSonido();
   if(game.modo==='reparto')empezarReparto();else toast('¡A volar!',`Sales sobre ${lastStreet||CFG.name}. W para avanzar, Espacio para subir. Esc abre el menú.`,true);};
 function llegadaPortal(){if(!TUNEL)TUNEL=crearTunel();destello();zumbido(AUD.ctx,AUD.fx,false);const p=crearPortal();const fx=Math.cos(player.h),fz=Math.sin(player.h);
   player.y=player.gy+50;p.grupo.position.set(player.x-fx*6,player.y+2,player.z-fz*6);p.grupo.rotation.y=Math.PI/2-player.h;scene.add(p.grupo);
