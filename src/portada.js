@@ -47,18 +47,10 @@ export function iniciarPortada() {
   const sg = new THREE.PlaneGeometry(160, 160, 120, 120); sg.rotateX(-Math.PI / 2);
   { const p = sg.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, Math.sin(x * 0.18) * Math.cos(z * 0.13) * 0.35 + Math.sin(x * 0.05 + z * 0.07) * 0.9 * Math.min(1, Math.hypot(x, z) / 25)); } sg.computeVertexNormals(); }
   const suelo = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: '#8fa3c4', roughness: 0.95 })); suelo.receiveShadow = true; scene.add(suelo);
-  // abetos con nieve y luces
+  // pinos navideños (modelo 3D): se cargan con el resto de modelos, más abajo
   const abetos = new THREE.Group(); scene.add(abetos);
-  const verde = new THREE.MeshStandardMaterial({ color: '#16422f', roughness: 0.9 }), nieveM = new THREE.MeshStandardMaterial({ color: '#f4f8ff', roughness: 1 });
-  const bombillas = []; const colores = ['#ff4d5e', '#ffd25a', '#3fe08a', '#6fb6ff'];
+  const bombillas = [];
   const sitiosAbeto = [[-5.5, -4], [-8, -9], [-3, -12], [6.5, -6], [9, -11], [12, -3], [-11, -2], [4, -15], [-14, -12], [15, -14]];
-  for (const [x, z] of sitiosAbeto) {
-    const a = new THREE.Group(); a.position.set(x, 0, z); const esc = 0.8 + Math.random() * 0.7; a.scale.setScalar(esc); abetos.add(a);
-    for (let k = 0; k < 4; k++) { const r = 1.5 - k * 0.32, y = 0.7 + k * 0.85; const c = new THREE.Mesh(new THREE.ConeGeometry(r, 1.5, 9), verde); c.position.y = y; c.castShadow = true; a.add(c);
-      const n = new THREE.Mesh(new THREE.ConeGeometry(r * 0.72, 0.45, 9), nieveM); n.position.y = y + 0.42; a.add(n);
-      for (let b = 0; b < 7; b++) { const ang = b / 7 * Math.PI * 2 + k; const m = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: colores[(b + k) % 4], toneMapped: false })); m.position.set(Math.cos(ang) * r * 0.75, y - 0.45, Math.sin(ang) * r * 0.75); a.add(m); bombillas.push(m); } }
-    const estrella = new THREE.Mesh(new THREE.OctahedronGeometry(0.18), new THREE.MeshBasicMaterial({ color: '#ffe08a', toneMapped: false })); estrella.position.y = 4.1; a.add(estrella);
-  }
   // nieve cayendo
   const N = movil ? 1200 : 3000, np = new Float32Array(N * 3); for (let i = 0; i < N; i++) { np[3 * i] = (Math.random() - 0.5) * 50; np[3 * i + 1] = Math.random() * 20; np[3 * i + 2] = (Math.random() - 0.5) * 40; }
   const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(np, 3));
@@ -71,6 +63,11 @@ export function iniciarPortada() {
   const santaG = new THREE.Group(); santaG.position.set(1.7, 0, 0.3); santaG.rotation.y = -0.45; scene.add(santaG);
   carga('papanoel-de-pie.glb').then(gl => { santa = crearPapaNoelPie(prepararPapaNoelPie(gl.scene)); santaG.add(santa.grupo);
     gsap.from(santaG.scale, { x: 0.001, y: 0.001, z: 0.001, duration: 1.2, ease: 'back.out(1.6)' }); $('cargaM').textContent = ''; }).catch(e => { console.warn(e); $('cargaM').textContent = ''; });
+  carga('pino.glb').then(gl => { const m = gl.scene; m.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(m), c = bb.getCenter(new THREE.Vector3());
+    const base = new THREE.Group(); m.position.set(-c.x, -bb.min.y, -c.z); base.add(m); base.scale.setScalar(4.2 / (bb.max.y - bb.min.y));   // como los de antes: unos 4 m de alto
+    m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    for (const [x, z] of sitiosAbeto) { const a = new THREE.Group(); a.position.set(x, 0, z); a.scale.setScalar(0.8 + Math.random() * 0.7); a.rotation.y = Math.random() * Math.PI * 2; a.add(base.clone()); abetos.add(a); }
+  }).catch(e => console.warn('No se pudo cargar el pino', e));
   const trineoG = new THREE.Group(); scene.add(trineoG); trineoG.visible = false;
   Promise.all([carga('trineo.glb'), carga('reno.glb')]).then(async ([sl, rn]) => {
     trineo = crearTrineo(); trineo.ponerModelos(sl.scene, prepararReno(rn.scene)); trineoG.add(trineo.grupo); trineoG.visible = true;

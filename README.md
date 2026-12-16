@@ -32,7 +32,7 @@ Necesita internet: la ciudad 3D, el buscador, la descarga de calles y el mapa de
 - `src/renos.js`: endereza el modelo del reno y le pone un esqueleto (cadera y rodilla en cada pata, y cuello) para que galope.
 - `src/papanoel.js`: Papá Noel sentado (modelo realista) con un esqueleto sencillo para mover la cabeza y el tronco.
 - `src/papanoel-pie.js`: Papá Noel de pie con esqueleto montado por código y sus animaciones (andar, correr, saltar, coger el saco, picado y colgado del paracaídas).
-- `public/modelos/`: Papá Noel sentado (`papanoel.glb`) y de pie (`papanoel-de-pie.glb`), trineo, reno, cascabel, regalos y paracaídas (`paracaidas.glb`).
+- `public/modelos/`: Papá Noel sentado (`papanoel.glb`) y de pie (`papanoel-de-pie.glb`), trineo, reno, cascabel, regalos, pino navideño (`pino.glb`) y paracaídas (`paracaidas.glb`).
 - `tools/preparar_modelo.py`: pasa las texturas de un modelo a JPEG para que pese menos; `tools/reno_specgloss.py`: adapta el material del reno.
 
 ## Arrancar en tu PC
@@ -46,6 +46,7 @@ Para jugar no hace falta poner nada: la web ya lleva el token. Para desarrollarl
 - Modelo «Holiday decorated Sled» de assetfactory (Sketchfab), licencia Sketchfab Standard.
 - Modelo «Jingle Bell | The Polar Express» de Vlad (Sketchfab), licencia CC BY 4.0, recoloreado en latón.
 - Modelo «Stylized Christmas Gifts - Boxes, Bags & Sack» de WillowBoxArt (Sketchfab), licencia CC BY 4.0.
+- Modelo «Pino Navideño» de Marckz Marchan (Sketchfab), licencia CC BY 4.0, en el menú principal.
 - Modelo del paracaídas y cursor navideño: aportados por Antonio.
 - Sonidos de cascabeles y de viento: aportados por Antonio.
 
