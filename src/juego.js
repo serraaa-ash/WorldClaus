@@ -426,7 +426,7 @@ const enPantalla=()=>!game.started;
 addEventListener('keydown',e=>{if(e.target&&(e.target.tagName==='BUTTON'||e.target.tagName==='INPUT'))return;keys[e.code]=true;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
   if(e.repeat||enPantalla())return;
-  if(e.code==='Escape'){if(game.mapOpen)closeMap();else if(game.pausa)cerrarPausa();else abrirPausa();return;}
+  if(e.code==='Escape'){if(performance.now()-pausaPorRaton<500)return;if(game.mapOpen)closeMap();else if(game.pausa)cerrarPausa();else abrirPausa();return;}
   if(game.pausa)return;
   if(e.code==='KeyC')cycleCam();if(e.code==='KeyG')cycleQuality();if(e.code==='KeyM')toggleSound();if(e.code==='KeyP')toggleMap();
   if(e.code==='KeyF')pulsarF();if(e.code==='KeyQ')abrirParacaidas();if(e.code==='KeyE')lanzarRegalo();if(e.code==='KeyL')velocidadLuz();});
@@ -515,7 +515,7 @@ function drawMinimap(){const W=mm.width,H=mm.height;mg.save();mg.clearRect(0,0,W
    W/S avanzar y frenar, A/D girar, Espacio subir, Mayús bajar
    ========================================================= */
 let prevX=player.x,prevZ=player.z,groundT=0;
-const FLY={vmax:AJ.vmax/3.6,acc:20,climb:16,sink:32,turn:1.5};
+const FLY={vmax:AJ.vmax/3.6,acc:Math.max(20,AJ.vmax/36),climb:16,sink:32,turn:1.5};
 function stepPlayer(dt){if(!game.started)return 0;
   if(game.pausa)return player.speed;
   if(LUZ.activa){if(LUZ.fase==='tunel')return player.speed;const fx=Math.cos(player.h),fz=Math.sin(player.h);player.x+=fx*player.speed*dt;player.z+=fz*player.speed*dt;player.y+=player.vy*dt;if(player.y<player.gy)player.y=player.gy;player.pitch=lerp(player.pitch,clamp(player.vy*0.02,-0.2,0.2),Math.min(1,dt*3));return player.speed;}
@@ -596,18 +596,21 @@ let lastStreet='';function setStreet(n,on){if(n!==lastStreet){lastStreet=n;$('st
 
 /* cámara: persecución con muelle amortiguado, primera persona y aérea libre; el ratón mueve la cámara y clic + arrastrar dirige */
 const camPos=new THREE.Vector3(),camLook=new THREE.Vector3();let camInit=false,introA=0;
-const look={yaw:0,pitch:0,zoom:0,drag:false,lx:0,ly:0,idle:9};
+const look={yaw:0,pitch:0,ty:0,tp:0,zoom:0,drag:false,lx:0,ly:0,idle:9};
 const AER0={yaw:0,pitch:1.05,dist:90},aer={...AER0,base:null};
 const MANDO={activo:false,x0:0,y0:0,sx:0,sy:0};   // clic + arrastrar: mando del trineo
-canvas.addEventListener('pointerdown',e=>{if(!game.started||e.button!==0||e.pointerType==='touch')return;MANDO.activo=true;MANDO.x0=e.clientX;MANDO.y0=e.clientY;MANDO.sx=0;MANDO.sy=0;try{canvas.setPointerCapture(e.pointerId);}catch(_){}});
+canvas.addEventListener('pointerdown',e=>{if(!game.started||e.button!==0||e.pointerType==='touch')return;
+  // el ratón queda «atrapado» en el juego: así la cámara gira sin tope y no se para en el borde de la pantalla
+  if(!document.pointerLockElement&&canvas.requestPointerLock){try{const p=canvas.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(_){}}MANDO.activo=true;MANDO.x0=e.clientX;MANDO.y0=e.clientY;MANDO.sx=0;MANDO.sy=0;try{canvas.setPointerCapture(e.pointerId);}catch(_){}});
 canvas.addEventListener('pointermove',e=>{if(!game.started||game.pausa)return;
-  if(MANDO.activo){MANDO.sx=clamp((e.clientX-MANDO.x0)/140,-1,1);MANDO.sy=clamp(-(e.clientY-MANDO.y0)/110,-1,1);return;}
+  if(MANDO.activo){if(document.pointerLockElement){MANDO.sx=clamp(MANDO.sx+(e.movementX||0)/140,-1,1);MANDO.sy=clamp(MANDO.sy-(e.movementY||0)/110,-1,1);}
+    else{MANDO.sx=clamp((e.clientX-MANDO.x0)/140,-1,1);MANDO.sy=clamp(-(e.clientY-MANDO.y0)/110,-1,1);}return;}
   // sin clic: el ratón mueve la cámara
   const dx=-(e.movementX||0)*AJ.sens*(AJ.invertir?-1:1),dy=-(e.movementY||0)*AJ.sens*(AJ.invertir?-1:1);if(!dx&&!dy)return;
-  if(game.cam===2){aer.yaw-=dx*0.005;aer.pitch=clamp(aer.pitch+dy*0.0035,0.3,1.53);}else{look.yaw=clamp(look.yaw-dx*0.005,-2.6,2.6);look.pitch=clamp(look.pitch+dy*0.0035,-0.6,1.0);}look.idle=0;});
+  if(game.cam===2){aer.yaw-=dx*0.005;aer.pitch=clamp(aer.pitch+dy*0.0035,0.3,1.53);}else{look.ty-=dx*0.005;look.tp=clamp(look.tp+dy*0.0035,-0.6,1.0);}look.idle=0;});
 const endDrag=()=>{MANDO.activo=false;MANDO.sx=0;MANDO.sy=0;};canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);canvas.addEventListener('pointerleave',()=>{look.idle=0;});
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(game.cam===2)aer.dist=clamp(aer.dist*Math.exp(e.deltaY*0.0012),15,900);else look.zoom=clamp(look.zoom+e.deltaY*0.006,-4,25);},{passive:false});
-canvas.addEventListener('dblclick',()=>{look.yaw=0;look.pitch=0;look.zoom=0;Object.assign(aer,AER0);});
+canvas.addEventListener('dblclick',()=>{look.yaw=look.ty=0;look.pitch=look.tp=0;look.zoom=0;Object.assign(aer,AER0);});
 const camRig={yaw:0,yv:0,f:1};const camRay=new THREE.Raycaster();camRay.firstHitOnly=true;const _cr0=new THREE.Vector3(),_crd=new THREE.Vector3();const _Y=new THREE.Vector3(0,1,0);
 // a quién sigue la cámara: al trineo o a Papá Noel cuando va a pie (o se está bajando)
 const _fo={x:0,y:0,z:0,h:0,gy:0},_fv=new THREE.Vector3(),_fd=new THREE.Vector3();
@@ -617,20 +620,25 @@ function foco(){if((game.aPie||game.secuencia&&!game.secuencia.frenar)&&PNPIE){P
 let camPara=0;
 function updateCamera(dt,fs){camPara=lerp(camPara,PARA.on?1:0,Math.min(1,dt*1.5));const P=foco(),aPie=game.aPie||(game.secuencia&&!game.secuencia.frenar);const fx=Math.cos(P.h),fz=Math.sin(P.h);let px,py,pz,lx,ly,lz;const y0=P.y;
   look.idle+=dt;const held=keys.KeyB;
-  if(!held&&look.idle>2.5&&game.cam!==2){const k=Math.min(1,dt*(Math.abs(fs)>2?1.2:0.3));look.yaw=lerp(look.yaw,0,k);look.pitch=lerp(look.pitch,0,k);}
-  let yawUse=look.yaw;if(keys.KeyB)yawUse=Math.PI;
+  if(Math.abs(look.ty)>Math.PI){const v=Math.round(look.ty/(2*Math.PI))*2*Math.PI;look.ty-=v;look.yaw-=v;}
+  // si dejas el ratón quieto y el trineo va avanzando, la cámara vuelve poco a poco detrás
+  const moviendo=Math.abs(game.aPie?PIE.vel:fs)>2;
+  if(!held&&look.idle>2.5&&moviendo&&game.cam!==2){const k=Math.min(1,dt*1.2);look.ty=lerp(look.ty,0,k);look.tp=lerp(look.tp,0,k);}
+  // el ratón llega a pequeños saltos: se suaviza un poco para que la cámara no tiemble
+  const km=1-Math.exp(-dt*22);look.yaw+=(look.ty-look.yaw)*km;look.pitch+=(look.tp-look.pitch)*km;
+  let yawUse=look.yaw;if(held)yawUse=Math.PI;
   if(!game.started){introA+=dt*0.08;const r=30;px=P.x+Math.cos(introA)*r;pz=P.z+Math.sin(introA)*r;py=y0+10;lx=P.x;ly=y0;lz=P.z;}
-  else if(game.cam===0){const e=angDiff(camRig.yaw,P.h+yawUse);
-    if(look.idle<0.4||held){camRig.yaw+=e;camRig.yv=0;}else{const K=3.2;camRig.yv+=(K*K*e-2*K*camRig.yv)*dt;camRig.yv=clamp(camRig.yv,-3,3);camRig.yaw+=camRig.yv*dt;}
-    const dist=(aPie?5.5+camPara*8-PIE.pic*0.8:12)+look.zoom+(aPie?0:clamp(Math.abs(fs)-15,0,60)*0.04),pa=(aPie?0.28:0.24)+look.pitch,a=camRig.yaw+Math.PI;
+  else if(game.cam===0){camRig.yaw+=angDiff(camRig.yaw,P.h)*(1-Math.exp(-dt*5));   // sigue los giros del trineo con suavidad
+    const cy=camRig.yaw+yawUse;
+    const dist=(aPie?5.5+camPara*8-PIE.pic*0.8:12)+look.zoom+(aPie?0:clamp(Math.abs(fs)-15,0,60)*0.04),pa=(aPie?0.28:0.24)+look.pitch,a=cy+Math.PI;
     px=P.x+Math.cos(a)*dist*Math.cos(pa);pz=P.z+Math.sin(a)*dist*Math.cos(pa);py=y0+2.2+Math.sin(pa)*dist;
-    lx=P.x+Math.cos(camRig.yaw)*(aPie?1.5:5);ly=y0+(aPie?1.3+camPara*2.8:1.4);lz=P.z+Math.sin(camRig.yaw)*(aPie?1.5:5);}   // mira hacia los renos
+    lx=P.x+Math.cos(cy)*(aPie?1.5:5);ly=y0+(aPie?1.3+camPara*2.8:1.4);lz=P.z+Math.sin(cy)*(aPie?1.5:5);}   // mira hacia los renos
   else if(game.cam===1){let o;if(aPie&&PNPIE){o=new THREE.Vector3();PNPIE.huesos.cabeza.getWorldPosition(o);o.y+=0.12;o.x+=Math.cos(P.h)*0.25;o.z+=Math.sin(P.h)*0.25;}else{pg.updateMatrixWorld(true);o=TRINEO.ojos.clone();TRINEO.grupo.localToWorld(o);}px=o.x;py=o.y;pz=o.z;const a=P.h+yawUse,pp=-0.08-look.pitch*0.7;lx=px+Math.cos(a)*Math.cos(pp)*20;lz=pz+Math.sin(a)*Math.cos(pp)*20;ly=py+Math.sin(pp)*20;}
   else{if(aer.base===null)aer.base=P.h;aer.base+=angDiff(aer.base,P.h)*Math.min(1,dt*0.6);
     const dist=aer.dist,pa=aer.pitch,a=aer.base+Math.PI+aer.yaw,ah=Math.min(8,dist*0.08);px=P.x+Math.cos(a)*dist*Math.cos(pa);pz=P.z+Math.sin(a)*dist*Math.cos(pa);py=y0+Math.sin(pa)*dist;lx=P.x+fx*ah;ly=y0;lz=P.z+fz*ah;}
   const k=game.started&&game.cam!==2?1:Math.min(1,dt*(game.started?(look.drag?14:6):2));
   if(!camInit){camPos.set(px,py,pz);camLook.set(lx,ly,lz);camInit=true;}
-  camPos.x=lerp(camPos.x,px,k);camPos.y=lerp(camPos.y,py,k);camPos.z=lerp(camPos.z,pz,k);const kl=game.started&&game.cam===0?(look.idle<0.4?1:Math.min(1,dt*14)):Math.min(1,k*1.6);camLook.x=lerp(camLook.x,lx,kl);camLook.y=lerp(camLook.y,ly,kl);camLook.z=lerp(camLook.z,lz,kl);
+  camPos.x=lerp(camPos.x,px,k);camPos.y=lerp(camPos.y,py,k);camPos.z=lerp(camPos.z,pz,k);const kl=game.started&&game.cam===0?1:Math.min(1,k*1.6);camLook.x=lerp(camLook.x,lx,kl);camLook.y=lerp(camLook.y,ly,kl);camLook.z=lerp(camLook.z,lz,kl);
   if(game.started&&camPos.y<P.gy+0.6)camPos.y=P.gy+0.6;
   // si entre el foco y la cámara hay un edificio, la cámara se acerca para no quedarse dentro
   if(game.started&&calibrated&&tiles&&game.cam!==1){_cr0.set(P.x,P.y+1.5,P.z);_crd.copy(camPos).sub(_cr0);const L=_crd.length();if(L>1.5){_crd.divideScalar(L);camRay.set(_cr0,_crd);camRay.far=L;
@@ -1024,7 +1032,7 @@ function updateReparto(dt){if(!REP.activo)return;balizaMat.uniforms.uT.value+=dt
   REP.techoT-=dt;if(REP.techoT<0&&calibrated){REP.techoT=1.5;for(const o of REP.obj){if(o.hecho)continue;const y=groundAt(o.cx,o.cz,player.gy+500,1200);if(y!==null&&(o.techo===null||Math.abs(y-o.techo)>0.5)){o.techo=y;colocarBaliza(o);}}}
   // flecha hacia el regalo pendiente más cercano y aviso para entregar
   const a=game.aPie?PIE:player;let best=null,bd=1e9;for(const o of REP.obj){if(o.hecho)continue;const d=Math.hypot(o.cx-a.x,o.cz-a.z);if(d<bd){bd=d;best=o;}}
-  if(best){_fl.set(best.cx,best.techo??a.y,best.cz).project(camera);const ang=Math.atan2(best.cz-a.z,best.cx-a.x)-(camRig.yaw||a.h);
+  if(best){_fl.set(best.cx,best.techo??a.y,best.cz).project(camera);const ang=Math.atan2(best.cz-a.z,best.cx-a.x)-((camRig.yaw+look.yaw)||a.h);
     $('flecha').hidden=false;$('flechaI').style.transform=`rotate(${ang*180/Math.PI}deg)`;$('flechaD').textContent=fmtDist(bd);}
   const cerca=objetivoCerca();$('aviso').hidden=!cerca;}
 
@@ -1082,7 +1090,7 @@ $('pSon').onchange=()=>{if(AUD.on!==$('pSon').checked)toggleSound();};
 $('pSeguir').onclick=cerrarPausa;$('pSalir').onclick=()=>{location.href=location.pathname;};
 $('bMenu').onclick=()=>abrirPausa();
 $('finOtra').onclick=()=>{$('fin').hidden=true;empezarReparto();};$('finLibre').onclick=()=>{$('fin').hidden=true;acabarReparto();toast('Modo libre','Vuela por donde quieras.',true);};$('finSalir').onclick=()=>{location.href=location.pathname;};
-function aplicarAjustes(){FLY.vmax=AJ.vmax/3.6;$('fps').hidden=!AJ.fps;}
+function aplicarAjustes(){FLY.vmax=AJ.vmax/3.6;FLY.acc=Math.max(20,FLY.vmax/10);$('fps').hidden=!AJ.fps;}
 aplicarAjustes();
 
 /* ---------- render con resplandor (bloom) en las luces ---------- */
@@ -1113,12 +1121,18 @@ function plantarArbolNavidad(){if(ARBOL)return;let best=null,bd=1e9;
 function updateArbol(dt){if(!ARBOL){if(calibrated&&game.started)plantarArbolNavidad();return;}ARBOL.t+=dt;ARBOL.est.rotation.y+=dt*0.8;ARBOL.est.scale.setScalar(1+Math.sin(ARBOL.t*3)*0.08);}
 
 const spdEl=$('spd');const clock=new THREE.Clock();let simT=0,hudT=0,slowT=0,fpsN=0,fpsT0=performance.now(),warm=0;
+// el ratón se suelta en el mapa, en los ajustes y en los resultados; si lo suelta el navegador (Esc), se abre el menú de pausa
+let soltandoRaton=false,pausaPorRaton=0;
+function soltarRaton(){if(document.pointerLockElement){soltandoRaton=true;document.exitPointerLock();}}
+document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement)return;MANDO.activo=false;MANDO.sx=0;MANDO.sy=0;
+  if(!soltandoRaton&&game.started&&!game.pausa&&!game.mapOpen&&$('fin').hidden){pausaPorRaton=performance.now();abrirPausa();}soltandoRaton=false;});
 function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),0.1);simT+=dt;warm+=dt;
+  if(document.pointerLockElement&&(game.pausa||game.mapOpen||!$('fin').hidden||!game.started))soltarRaton();
   const fs=stepPlayer(dt);updateGround(dt);updateRoads(dt);placePlayerMesh(dt);updateSecuencia(dt);updatePie(dt);actualizarViento(dt);updateRegalos(dt);updateChispas(dt);updateReparto(dt);updateLuz(dt);updateArbol(dt);
   updateLamps(simT);groundStops();updatePlaque(dt);updateCamera(dt,fs);updateNoche(dt);updateSonido(dt,game.aPie||game.secuencia?0:fs,game.aPie&&PIE.aire?(PARA.on?_pa.length():Math.hypot(PIE.vy,PIE.vel)*1.3):0);
   if(tiles){camera.updateMatrixWorld();tiles.update();tryCalibrate();}
   slowT+=dt;if(slowT>1){slowT=0;updateAttribution();}
-  hudT+=dt;if(hudT>0.05){hudT=0;$('kmh').textContent=LUZ.fase==='tunel'?'∞':Math.round(Math.abs(game.aPie?PIE.vel:fs)*3.6);spdEl.style.setProperty('--v',Math.min(1,Math.abs(fs)*3.6/200).toFixed(3));$('gear').textContent=game.aPie?(PIE.aire?'A PIE · '+Math.max(0,Math.round(PIE.y-PIE.gy))+' m':'A PIE'):'ALT '+Math.max(0,Math.round(player.y-player.gy))+' m';drawMinimap();}
+  hudT+=dt;if(hudT>0.05){hudT=0;$('kmh').textContent=LUZ.fase==='tunel'?'∞':Math.round(Math.abs(game.aPie?PIE.vel:fs)*3.6);spdEl.style.setProperty('--v',Math.min(1,Math.abs(fs)*3.6/AJ.vmax).toFixed(3));$('gear').textContent=game.aPie?(PIE.aire?'A PIE · '+Math.max(0,Math.round(PIE.y-PIE.gy))+' m':'A PIE'):'ALT '+Math.max(0,Math.round(player.y-player.gy))+' m';drawMinimap();}
   updateGuide(dt);updateSnap(dt);
   fpsN++;const now=performance.now();if(now-fpsT0>=1000){const fps=Math.round(fpsN*1000/(now-fpsT0));fpsN=0;fpsT0=now;$('fps').textContent=fps+' FPS';
     if(warm>6){if(fps<40&&dyn>0.6){dyn=Math.max(0.6,+(dyn-0.1).toFixed(2));setPR();}else if(fps>57&&dyn<1){dyn=Math.min(1,+(dyn+0.05).toFixed(2));setPR();}}}
