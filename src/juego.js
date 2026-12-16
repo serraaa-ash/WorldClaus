@@ -996,7 +996,7 @@ const balizaMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blen
   vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
   fragmentShader:'uniform float uT;varying vec2 vU;void main(){float a=(1.0-vU.y)*(0.55+0.45*sin(vU.y*40.0-uT*6.0));a*=0.5+0.5*abs(sin(vU.x*3.14159*2.0));gl_FragColor=vec4(vec3(1.0,0.78,0.3)*a*1.6,a*0.55);}'});
 function crearBaliza(o){const g=new THREE.Group();const haz=new THREE.Mesh(balizaGeo,balizaMat);haz.scale.set(1,160,1);g.add(haz);
-  const ic=nuevoRegalo();scene.remove(ic);ic.scale.setScalar(2.6);ic.position.y=7;ic.traverse(x=>{if(x.isMesh){x.material=x.material.clone();x.material.emissive=new THREE.Color('#ffb84d');x.material.emissiveIntensity=0.22;}});g.add(ic);g.userData.icono=ic;
+  const ic=nuevoRegalo();scene.remove(ic);ic.scale.setScalar(4);ic.position.y=7;ic.traverse(x=>{if(x.isMesh){x.material=x.material.clone();x.material.emissive=new THREE.Color('#ffb84d');x.material.emissiveIntensity=0.22;}});g.add(ic);g.userData.icono=ic;
   scene.add(g);o.baliza=g;colocarBaliza(o);}
 function colocarBaliza(o){const y=o.techo??(player.gy+8);o.baliza.position.set(o.cx,y,o.cz);}
 function elegirObjetivos(n){const cx0=player.x,cz0=player.z;

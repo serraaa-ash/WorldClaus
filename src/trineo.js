@@ -338,7 +338,9 @@ export function crearTrineo() {
         const [x, z, ry, sc] = cajas[i]; const p = o.clone(); p.applyMatrix4(o.parent.matrixWorld); const bb = new THREE.Box3().setFromObject(p), c = bb.getCenter(new THREE.Vector3());
         p.position.sub(new THREE.Vector3(c.x, bb.min.y, c.z)); const g = new THREE.Group(); g.add(p); g.scale.setScalar(sc); g.position.set(x, 1.4, z); g.rotation.y = ry; caja.add(g);
       });
-      api.plantillasRegalo = resto.filter(o => /Box/i.test(o.name)).map(o => { const p = o.clone(); p.applyMatrix4(o.parent.matrixWorld); const bb = new THREE.Box3().setFromObject(p), c = bb.getCenter(new THREE.Vector3()); p.position.sub(c); return p; });
+      // cada regalo se deja de unos 40 cm (el modelo viene en otra escala): si no, los regalos lanzados y los del reparto salían gigantes
+      api.plantillasRegalo = resto.filter(o => /Box/i.test(o.name)).map(o => { const p = o.clone(); p.applyMatrix4(o.parent.matrixWorld); const bb = new THREE.Box3().setFromObject(p), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3()); p.position.sub(c);
+        const norma = new THREE.Group(); norma.add(p); norma.scale.setScalar(0.4 / Math.max(sz.x, sz.y, sz.z, 1e-6)); const g = new THREE.Group(); g.add(norma); return g; });
       return true;
     },
     verPapaNoel(v) { (pn ? pn.grupo : santa.grupo).visible = v; },
