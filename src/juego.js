@@ -516,7 +516,7 @@ function drawMinimap(){const W=mm.width,H=mm.height;mg.save();mg.clearRect(0,0,W
    W/S avanzar y frenar, A/D girar, Espacio subir, Mayús bajar
    ========================================================= */
 let prevX=player.x,prevZ=player.z,groundT=0;
-const FLY={vmax:AJ.vmax/3.6,acc:20,climb:16,turn:1.5};
+const FLY={vmax:AJ.vmax/3.6,acc:20,climb:16,sink:32,turn:1.5};
 function stepPlayer(dt){if(!game.started)return 0;
   if(game.pausa)return player.speed;
   if(LUZ.activa){if(LUZ.fase==='tunel')return player.speed;const fx=Math.cos(player.h),fz=Math.sin(player.h);player.x+=fx*player.speed*dt;player.z+=fz*player.speed*dt;player.y+=player.vy*dt;if(player.y<player.gy)player.y=player.gy;player.pitch=lerp(player.pitch,clamp(player.vy*0.02,-0.2,0.2),Math.min(1,dt*3));return player.speed;}
@@ -530,7 +530,7 @@ function stepPlayer(dt){if(!game.started)return 0;
   const target=(up?FLY.vmax:0)-(down?FLY.vmax*0.35:0);player.speed+=clamp(target-player.speed,-FLY.acc*1.5*dt,FLY.acc*dt);
   const steer=clamp((right?1:0)-(left?1:0)+MANDO.sx,-1,1);player.steer=lerp(player.steer,steer,Math.min(1,dt*4));player.h+=steer*FLY.turn*dt;player.bank=lerp(player.bank,steer*0.3*Math.min(1,Math.abs(player.speed)/10),Math.min(1,dt*3));
   player.pitch=lerp(player.pitch,clamp(player.vy*0.025,-0.25,0.25),Math.min(1,dt*3));
-  player.vy=lerp(player.vy,clamp((rise?1:0)-(sink?1:0)+MANDO.sy,-1,1)*FLY.climb,Math.min(1,dt*2.5));
+  {const m=clamp((rise?1:0)-(sink?1:0)+MANDO.sy,-1,1);player.vy=lerp(player.vy,m*(m<0?FLY.sink:FLY.climb),Math.min(1,dt*(m<0?3.5:2.5)));}
   const fx=Math.cos(player.h),fz=Math.sin(player.h);prevX=player.x;prevZ=player.z;
   player.vx=fx*player.speed;player.vz=fz*player.speed;player.x+=player.vx*dt;player.z+=player.vz*dt;player.y+=player.vy*dt;
   if(player.y<player.gy){player.y=player.gy;if(player.vy<0)player.vy=0;}   // las ruedas se apoyan en el suelo o en los tejados
@@ -601,7 +601,7 @@ canvas.addEventListener('pointerdown',e=>{if(!game.started||e.button!==0||e.poin
 canvas.addEventListener('pointermove',e=>{if(!game.started||game.pausa)return;
   if(MANDO.activo){MANDO.sx=clamp((e.clientX-MANDO.x0)/140,-1,1);MANDO.sy=clamp(-(e.clientY-MANDO.y0)/110,-1,1);return;}
   // sin clic: el ratón mueve la cámara
-  const dx=(e.movementX||0)*AJ.sens,dy=(e.movementY||0)*AJ.sens*(AJ.invertir?-1:1);if(!dx&&!dy)return;
+  const dx=-(e.movementX||0)*AJ.sens*(AJ.invertir?-1:1),dy=-(e.movementY||0)*AJ.sens*(AJ.invertir?-1:1);if(!dx&&!dy)return;
   if(game.cam===2){aer.yaw-=dx*0.005;aer.pitch=clamp(aer.pitch+dy*0.0035,0.3,1.53);}else{look.yaw=clamp(look.yaw-dx*0.005,-2.6,2.6);look.pitch=clamp(look.pitch+dy*0.0035,-0.6,1.0);}look.idle=0;});
 const endDrag=()=>{MANDO.activo=false;MANDO.sx=0;MANDO.sy=0;};canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);canvas.addEventListener('pointerleave',()=>{look.idle=0;});
 canvas.addEventListener('wheel',e=>{e.preventDefault();if(game.cam===2)aer.dist=clamp(aer.dist*Math.exp(e.deltaY*0.0012),15,900);else look.zoom=clamp(look.zoom+e.deltaY*0.006,-4,25);},{passive:false});
@@ -618,7 +618,7 @@ function updateCamera(dt,fs){const P=foco(),aPie=game.aPie||(game.secuencia&&!ga
   let yawUse=look.yaw;if(keys.KeyB)yawUse=Math.PI;
   if(!game.started){introA+=dt*0.08;const r=30;px=P.x+Math.cos(introA)*r;pz=P.z+Math.sin(introA)*r;py=y0+10;lx=P.x;ly=y0;lz=P.z;}
   else if(game.cam===0){const e=angDiff(camRig.yaw,P.h+yawUse);
-    if(look.idle<0.4||held){camRig.yaw+=e*Math.min(1,dt*12);camRig.yv=0;}else{const K=3.2;camRig.yv+=(K*K*e-2*K*camRig.yv)*dt;camRig.yv=clamp(camRig.yv,-3,3);camRig.yaw+=camRig.yv*dt;}
+    if(look.idle<0.4||held){camRig.yaw+=e;camRig.yv=0;}else{const K=3.2;camRig.yv+=(K*K*e-2*K*camRig.yv)*dt;camRig.yv=clamp(camRig.yv,-3,3);camRig.yaw+=camRig.yv*dt;}
     const dist=(aPie?5.5:12)+look.zoom+(aPie?0:clamp(Math.abs(fs)-15,0,60)*0.04),pa=(aPie?0.28:0.24)+look.pitch,a=camRig.yaw+Math.PI;
     px=P.x+Math.cos(a)*dist*Math.cos(pa);pz=P.z+Math.sin(a)*dist*Math.cos(pa);py=y0+2.2+Math.sin(pa)*dist;
     lx=P.x+Math.cos(camRig.yaw)*(aPie?1.5:5);ly=y0+(aPie?1.3:1.4);lz=P.z+Math.sin(camRig.yaw)*(aPie?1.5:5);}   // mira hacia los renos
@@ -627,7 +627,7 @@ function updateCamera(dt,fs){const P=foco(),aPie=game.aPie||(game.secuencia&&!ga
     const dist=aer.dist,pa=aer.pitch,a=aer.base+Math.PI+aer.yaw,ah=Math.min(8,dist*0.08);px=P.x+Math.cos(a)*dist*Math.cos(pa);pz=P.z+Math.sin(a)*dist*Math.cos(pa);py=y0+Math.sin(pa)*dist;lx=P.x+fx*ah;ly=y0;lz=P.z+fz*ah;}
   const k=game.started&&game.cam!==2?1:Math.min(1,dt*(game.started?(look.drag?14:6):2));
   if(!camInit){camPos.set(px,py,pz);camLook.set(lx,ly,lz);camInit=true;}
-  camPos.x=lerp(camPos.x,px,k);camPos.y=lerp(camPos.y,py,k);camPos.z=lerp(camPos.z,pz,k);const kl=game.started&&game.cam===0?Math.min(1,dt*14):Math.min(1,k*1.6);camLook.x=lerp(camLook.x,lx,kl);camLook.y=lerp(camLook.y,ly,kl);camLook.z=lerp(camLook.z,lz,kl);
+  camPos.x=lerp(camPos.x,px,k);camPos.y=lerp(camPos.y,py,k);camPos.z=lerp(camPos.z,pz,k);const kl=game.started&&game.cam===0?(look.idle<0.4?1:Math.min(1,dt*14)):Math.min(1,k*1.6);camLook.x=lerp(camLook.x,lx,kl);camLook.y=lerp(camLook.y,ly,kl);camLook.z=lerp(camLook.z,lz,kl);
   if(game.started&&camPos.y<P.gy+0.6)camPos.y=P.gy+0.6;
   // si entre el foco y la cámara hay un edificio, la cámara se acerca para no quedarse dentro
   if(game.started&&calibrated&&tiles&&game.cam!==1){_cr0.set(P.x,P.y+1.5,P.z);_crd.copy(camPos).sub(_cr0);const L=_crd.length();if(L>1.5){_crd.divideScalar(L);camRay.set(_cr0,_crd);camRay.far=L;
@@ -684,7 +684,7 @@ function drawBigMap(){const dpr=Math.min(2,devicePixelRatio||1),W=bmc.clientWidt
     g.beginPath();g.arc(x,y-14,8,Math.PI,0);g.lineTo(x,y);g.closePath();g.fill();g.stroke();g.fillStyle='#12161d';g.font='700 10px Manrope,sans-serif';g.fillText(String(i+1),x,y-14);}
   const [px,py]=L(player.x,player.z);g.save();g.translate(px,py);g.rotate(player.h+Math.PI/2);g.fillStyle='#d0282e';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.moveTo(0,-12);g.lineTo(8,9);g.lineTo(0,5);g.lineTo(-8,9);g.closePath();g.fill();g.stroke();g.restore();
   const lejos=BM.dest&&Math.hypot(BM.dest[0],BM.dest[1])>LEJOS;
-  $('bmInfo').textContent=BM.dest?(lejos?'Marca lejana: «Ir a la marca» te lleva allí y carga la ciudad de ese sitio':BM.route?`Ruta: ${fmtDist(routeLen())} hasta la marca`:'Marca puesta'):(BM.markers.length?'Toca una marca para ir allí, o en el mapa para añadir otra':'Haz clic en cualquier sitio del mapa para marcarlo');}
+  $('bmInfo').textContent=BM.dest?(lejos?'Marca lejana: viaja con la velocidad de la luz (L) y se cargará la ciudad de allí':BM.route?`Ruta: ${fmtDist(routeLen())} hasta la marca`:'Marca puesta'):(BM.markers.length?'Toca una marca para ir allí, o en el mapa para añadir otra':'Haz clic en cualquier sitio del mapa para marcarlo');}
 const fmtDist=d=>d>=1000?(d/1000).toFixed(1).replace('.',',')+' km':Math.round(d/10)*10+' m';
 function routeLen(){if(!BM.route)return 0;let d=0;for(let i=1;i<BM.route.length;i++)d+=Math.hypot(BM.route[i][0]-BM.route[i-1][0],BM.route[i][1]-BM.route[i-1][1]);return d;}
 // ruta más corta por las calles, respetando las direcciones prohibidas (Dijkstra)
@@ -738,7 +738,7 @@ bmc.addEventListener('pointerup',e=>{const d=BM.drag;BM.drag=null;if(!d||d.moved
   else{const mxp=BM.mx+(sx-r.width/2)/BM.S,myp=BM.my+(sy-r.height/2)/BM.S;let lo=mLon(mxp);lo=((lo+540)%360)-180;const q=ll2local(mLat(myp),lo);const m=[Math.round(q[0]*10)/10,Math.round(q[1]*10)/10];
     BM.markers.push(m);if(BM.markers.length>12)BM.markers.shift();setDest(m);}
   saveMarks();drawBigMap();});
-$('bmClose').onclick=closeMap;$('bmGo').onclick=()=>{if(BM.dest)teleport(BM.dest[0],BM.dest[1]);};$('bmClear').onclick=()=>{BM.markers=[];setDest(null);saveMarks();drawBigMap();};$('bmCenter').onclick=()=>{[BM.mx,BM.my]=local2m(player.x,player.z);drawBigMap();};
+$('bmClose').onclick=closeMap;$('bmGo').onclick=()=>{if(!BM.dest)return;closeMap();velocidadLuz();};$('bmClear').onclick=()=>{BM.markers=[];setDest(null);saveMarks();drawBigMap();};$('bmCenter').onclick=()=>{[BM.mx,BM.my]=local2m(player.x,player.z);drawBigMap();};
 $('mmwrap').onclick=openMap;
 // guía en el minimapa y seguimiento de la ruta mientras conduces
 function drawGuide(PX){if(BM.route){mg.strokeStyle='rgba(61,170,255,.95)';mg.lineWidth=5;mg.lineJoin='round';mg.lineCap='round';mg.beginPath();BM.route.forEach((p,i)=>{const [x,y]=PX(p[0],p[1]);i?mg.lineTo(x,y):mg.moveTo(x,y);});mg.stroke();}
@@ -956,9 +956,9 @@ function updateLuz(dt){if(!LUZ.activa)return;LUZ.t+=dt;
       const d=LUZ.dest;teleport(d.x,d.z,true);player.h=d.mira?Math.atan2(d.mira[1]-d.z,d.mira[0]-d.x):player.h;player.y=player.gy+60;
       if(renderPass){renderPass.scene=TUNEL.escena;renderPass.camera=TUNEL.camara;}}
     return;}
-  if(LUZ.fase==='tunel'){const v=clamp(LUZ.t/0.5,0.4,1)*(LUZ.t>2.6?1+(LUZ.t-2.6)*2:1);TUNEL.actualizar(dt,v,innerWidth/innerHeight);
+  if(LUZ.fase==='tunel'){const v=clamp(LUZ.t/0.5,0.4,1)*(LUZ.t>2.6&&!player.snapPending?1+Math.min(1,(LUZ.t-2.6))*2:1);TUNEL.actualizar(dt,v,innerWidth/innerHeight);
     TRINEO.grupo.rotation.set(Math.sin(LUZ.t*2.1)*0.05,0,Math.sin(LUZ.t*1.4)*0.12);TRINEO.animar(dt,45,Math.sin(LUZ.t*1.4)*0.4);
-    if(LUZ.t>3.4){destello();zumbido(AUD.ctx,AUD.fx,false);LUZ.fase='salida';LUZ.t=0;(pgPadre||scene).add(pg);if(renderPass){renderPass.scene=scene;renderPass.camera=camera;}
+    if(LUZ.t>3.4&&(!player.snapPending||LUZ.t>20)){destello();zumbido(AUD.ctx,AUD.fx,false);LUZ.fase='salida';LUZ.t=0;(pgPadre||scene).add(pg);if(renderPass){renderPass.scene=scene;renderPass.camera=camera;}
       const p=crearPortal();const fx=Math.cos(player.h),fz=Math.sin(player.h);p.grupo.position.set(player.x-fx*6,player.y+2,player.z-fz*6);p.grupo.rotation.y=Math.PI/2-player.h;scene.add(p.grupo);LUZ.salida=p;
       player.speed=90;player.vy=0;camInit=false;camRig.yaw=player.h;}
     return;}
@@ -1039,8 +1039,11 @@ $('loadKey').onclick=()=>begin($('apikey').value);
 if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
 $('start').onclick=()=>{$('intro').hidden=true;game.started=true;camInit=false;camRig.yaw=player.h;canvas.focus();iniciarSonido();
   if(game.modo==='reparto')empezarReparto();else toast('¡A volar!',`Sales sobre ${lastStreet||CFG.name}. W para avanzar, Espacio para subir. Esc abre el menú.`,true);};
+function llegadaPortal(){if(!TUNEL)TUNEL=crearTunel();destello();zumbido(AUD.ctx,AUD.fx,false);const p=crearPortal();const fx=Math.cos(player.h),fz=Math.sin(player.h);
+  player.y=player.gy+50;p.grupo.position.set(player.x-fx*6,player.y+2,player.z-fz*6);p.grupo.rotation.y=Math.PI/2-player.h;scene.add(p.grupo);
+  LUZ.activa=true;LUZ.fase='salida';LUZ.t=0;LUZ.salida=p;LUZ.dest={txt:CFG.name,pre:'a '};player.speed=90;camInit=false;camRig.yaw=player.h;}
 // tras un salto lejano la partida empieza sola en cuanto la ciudad está lista
-if(CFG.auto){const iv=setInterval(()=>{if(game.started){clearInterval(iv);return;}if(!$('start').disabled){clearInterval(iv);$('start').click();}},300);}
+if(CFG.auto){const iv=setInterval(()=>{if(game.started){clearInterval(iv);return;}if(!$('start').disabled){clearInterval(iv);$('start').click();llegadaPortal();dispatchEvent(new Event('worldclaus-llegada'));}},300);}
 // el sonido necesita un gesto del usuario: se reanuda con la primera tecla o clic
 const reanudar=()=>{if(AUD.ctx&&AUD.ctx.state==='suspended')AUD.ctx.resume();};addEventListener('keydown',reanudar);addEventListener('pointerdown',reanudar);
 if(location.search.includes('debug'))window.__wc={game,PIE,player,REP,LUZ,SACO,renderer,scene,sun,AJ,get composer(){return composer;},get arbol(){return ARBOL;},get pn(){return PNPIE;}};

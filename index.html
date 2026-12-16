@@ -248,7 +248,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:#07131a;color:var(--in
 #flechaD{font:700 13px var(--f-num);color:#fff;text-shadow:0 1px 3px #000}
 #aviso{left:50%;bottom:calc(120px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--acc);color:#fff;font:800 16px var(--f-body);padding:10px 18px;border-radius:999px;box-shadow:0 0 0 3px var(--acc-2),0 10px 30px rgba(214,40,57,.5);animation:pulse .7s infinite alternate}
 #aviso kbd{background:#fff;color:var(--acc);border-radius:5px;padding:1px 7px;font:800 14px var(--f-num)}
-#destello{position:fixed;inset:0;z-index:40;background:radial-gradient(circle,#fff 0%,#e8fff9 40%,#bfe9ff 100%);opacity:0;pointer-events:none}
+#tunelCarga{position:fixed;inset:0;z-index:60;background:#010409}#tunelCarga canvas{width:100%;height:100%;display:block}#tunelCarga p{position:absolute;left:0;right:0;bottom:7vh;margin:0;text-align:center;font:800 15px var(--f-body);letter-spacing:.08em;color:#dffcf4;text-shadow:0 0 12px rgba(63,255,208,.6)}
+#destello{position:fixed;inset:0;z-index:70;background:radial-gradient(circle,#fff 0%,#e8fff9 40%,#bfe9ff 100%);opacity:0;pointer-events:none}
 .fila{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}.btn.grande{font-size:14px;padding:12px 16px;border-radius:12px}.btn.peligro:hover{border-color:var(--rojo);background:rgba(255,59,78,.16)}
 .fincard{text-align:center}.fincard .fila{justify-content:center}.estrellas{font-size:44px;color:var(--acc-2);letter-spacing:.1em;text-shadow:0 0 20px rgba(244,197,90,.6);margin:4px 0 8px}
 .pausacard{width:min(760px,100%);max-height:calc(100vh - 36px);overflow:auto}
@@ -379,7 +380,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#07131a;color:var(--in
 
 <div id="bigmap" hidden>
   <canvas id="bm" aria-label="Mapa"></canvas><div id="bmAttr">© colaboradores de OpenStreetMap</div>
-  <div class="bmbar"><b>Mapa</b><span id="bmInfo"></span><span class="sp"></span><button class="btn" id="bmGo" type="button" hidden>Ir a la marca</button><button class="btn" id="bmCenter" type="button">Centrar</button><button class="btn" id="bmClear" type="button">Borrar marcas</button><button class="btn" id="bmClose" type="button">Cerrar<kbd>P</kbd></button></div>
+  <div class="bmbar"><b>Mapa</b><span id="bmInfo"></span><span class="sp"></span><button class="btn" id="bmGo" type="button" hidden>Velocidad de la luz <kbd>L</kbd></button><button class="btn" id="bmCenter" type="button">Centrar</button><button class="btn" id="bmClear" type="button">Borrar marcas</button><button class="btn" id="bmClose" type="button">Cerrar<kbd>P</kbd></button></div>
 </div>
 <div class="hud" id="dest" hidden><small>Destino</small><span id="destTxt"></span></div>
 <div class="hud b l" id="mmwrap" title="Abrir el mapa (P)"><canvas id="mm" width="340" height="340" aria-label="Minimapa"></canvas></div>

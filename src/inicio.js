@@ -91,7 +91,30 @@ async function nombreDe(lat, lon) {
   try { const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1&accept-language=es&lat=${lat}&lon=${lon}`, { signal: AbortSignal.timeout(5000) }); const j = await r.json(); const a = j.address || {};
     return { calle: a.road || a.pedestrian || '', lugar: a.city || a.town || a.village || a.municipality || a.county || 'Destino', provincia: a.province || a.state || '' }; } catch (_) { return { calle: '', lugar: 'Destino', provincia: '' }; }
 }
+// mientras se carga la ciudad del destino, el trineo sigue viajando por el túnel de la velocidad de la luz
+async function tunelDeCarga() {
+  const caja = document.createElement('div'); caja.id = 'tunelCarga'; const cv = document.createElement('canvas'); const txt = document.createElement('p'); txt.textContent = 'Viajando a la velocidad de la luz…';
+  caja.append(cv, txt); document.body.appendChild(caja);
+  const [THREE, { crearTunel }, { crearTrineo }, { prepararReno }, { montarPapaNoel }, { GLTFLoader }, { DRACOLoader }] = await Promise.all([
+    import('three'), import('./hiperespacio.js'), import('./trineo.js'), import('./renos.js'), import('./papanoel.js'),
+    import('three/examples/jsm/loaders/GLTFLoader.js'), import('three/examples/jsm/loaders/DRACOLoader.js')]);
+  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); r.setPixelRatio(Math.min(devicePixelRatio, 1.5)); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping;
+  const T = crearTunel(); let tr = null;
+  const L = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/')); const B = import.meta.env.BASE_URL + 'modelos/';
+  Promise.all([L.loadAsync(B + 'trineo.glb'), L.loadAsync(B + 'reno.glb'), L.loadAsync(B + 'papanoel.glb')]).then(([sl, rn, pn]) => {
+    tr = crearTrineo(); tr.ponerModelos(sl.scene, prepararReno(rn.scene)); const p = montarPapaNoel(pn.scene); if (p) tr.ponerPapaNoel(p); T.escena.add(tr.grupo); }).catch(e => console.warn(e));
+  let t = 0, viva = true, prev = performance.now();
+  const bucle = now => { if (!viva) return; const dt = Math.min(0.05, (now - prev) / 1000); prev = now; t += dt;
+    r.setSize(innerWidth, innerHeight, false); T.actualizar(dt, 1, innerWidth / innerHeight);
+    if (tr) { tr.grupo.rotation.set(Math.sin(t * 2.1) * 0.05, 0, Math.sin(t * 1.4) * 0.12); tr.animar(dt, 45, Math.sin(t * 1.4) * 0.4); }
+    r.render(T.escena, T.camara); requestAnimationFrame(bucle); };
+  requestAnimationFrame(bucle);
+  const fuera = () => { txt.textContent = ''; caja.style.transition = 'opacity .5s'; caja.style.opacity = '0'; setTimeout(() => { viva = false; r.dispose(); r.forceContextLoss(); caja.remove(); }, 550); };
+  addEventListener('worldclaus-llegada', fuera, { once: true });
+  return txt;
+}
 if (salto) {
+  tunelDeCarga().then(txt => { const o = $('loadTxt'); new MutationObserver(() => { if (txt.isConnected && txt.textContent) txt.textContent = o.textContent || txt.textContent; }).observe(o, { childList: true, characterData: true, subtree: true }); }).catch(e => console.warn(e));
   $('chooser').hidden = true; $('intro').hidden = false; $('intro1').textContent = 'Viajando a la marca…'; $('intro2').textContent = ''; $('loadTxt').textContent = 'Buscando el sitio…';
   nombreDe(salto.lat, salto.lon).then(n => elegir({ ...n, lat: salto.lat, lon: salto.lon, es: true }, { modo: salto.modo }));
 }
