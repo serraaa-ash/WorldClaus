@@ -730,11 +730,11 @@ function saltoLejano(x,z){const [la,lo]=local2ll(x,z);try{sessionStorage.setItem
 function teleport(x,z,silencio){if(Math.hypot(x,z)>LEJOS){saltoLejano(x,z);return;}player.x=x;player.z=z;prevX=x;prevZ=z;player.vx=player.vz=0;player.speed=0;player.vy=0;
   // el plano del juego es tangente a la Tierra en el punto de salida: lejos, el suelo queda muy por debajo (d²/2R). Se estima y luego se mide
   const d=Math.hypot(x,z);player.gy=player.gyT=-(d*d)/(2*6371000);player.slope=player.slopeT=0;
-  const y=groundAt(x,z,player.gy+3000,9000);if(y!==null)player.gy=player.gyT=y;player.snapPending=true;player.snapT=0;player.snapN=0;
+  const y=groundAt(x,z,player.gy+3000,9000);if(y!==null)player.gy=player.gyT=y;player.snapPending=true;player.snapHit=false;player.snapT=0;player.snapN=0;
   const [la,lo]=local2ll(x,z);alturaSuelo(la,lo).then(h=>{if(player.snapPending&&!player.snapHit){player.gy=player.gyT=-(d*d)/(2*6371000)+(h-H0);player.y=player.gy+40;}});
   player.y=player.gy+40;setDest(null);if(game.mapOpen)closeMap();if(!silencio)toast('Teletransporte','Ya estás en la marca. La ciudad de allí tarda unos segundos en cargar.',true);}
-function updateSnap(dt){if(!player.snapPending||!tiles)return;player.snapT+=dt;player.snapN=(player.snapN||0)+1;if(player.snapN%10)return;
-  const y=groundAt(player.x,player.z,player.gy+3000,9000);if(y!==null){player.snapHit=true;if(Math.abs(y-player.gy)>0.5){player.gy=player.gyT=y;player.y=y+40;}const st=tiles.stats||{};if(!(st.downloading>0||st.parsing>0||st.queued>0)||player.snapT>40){player.snapPending=false;player.snapHit=false;}}
+function updateSnap(dt){if(!player.snapPending||!tiles)return;player.snapT+=dt;player.snapN=(player.snapN||0)+1;if(player.snapN%(LUZ.fase==='tunel'?3:10))return;
+  const y=groundAt(player.x,player.z,player.gy+3000,9000);if(y!==null){player.snapHit=true;if(Math.abs(y-player.gy)>0.5){player.gy=player.gyT=y;if(LUZ.fase==='tunel'||player.y<y+3)player.y=y+40;}const st=tiles.stats||{};if(!(st.downloading>0||st.parsing>0||st.queued>0)||player.snapT>40){player.snapPending=false;player.snapHit=false;}}
   else if(player.snapT>60){player.snapPending=false;}}
 function openMap(){if(!game.started)return;game.mapOpen=true;[BM.mx,BM.my]=local2m(player.x,player.z);if(!BM.opened){BM.S=0.9*M_POR_U;BM.opened=true;}$('bigmap').hidden=false;drawBigMap();}
 function closeMap(){game.mapOpen=false;$('bigmap').hidden=true;canvas.focus();}
@@ -1063,9 +1063,9 @@ function updateLuz(dt){if(!LUZ.activa)return;LUZ.t+=dt;
       const d=LUZ.dest;teleport(d.x,d.z,true);player.h=d.mira?Math.atan2(d.mira[1]-d.z,d.mira[0]-d.x):player.h;player.y=player.gy+60;
       if(renderPass){renderPass.scene=TUNEL.escena;renderPass.camera=TUNEL.camara;}}
     return;}
-  if(LUZ.fase==='tunel'){const v=clamp(LUZ.t/0.5,0.4,1)*(LUZ.t>2.6&&!player.snapPending?1+Math.min(1,(LUZ.t-2.6))*2:1);TUNEL.actualizar(dt,v,innerWidth/innerHeight);
+  if(LUZ.fase==='tunel'){const v=clamp(LUZ.t/0.5,0.4,1)*(LUZ.t>2.2&&(!player.snapPending||player.snapHit)?1+Math.min(1,(LUZ.t-2.6))*2:1);TUNEL.actualizar(dt,v,innerWidth/innerHeight);
     TRINEO.grupo.rotation.set(Math.sin(LUZ.t*2.1)*0.05,0,Math.sin(LUZ.t*1.4)*0.12);TRINEO.animar(dt,45,Math.sin(LUZ.t*1.4)*0.4);
-    if(LUZ.t>3.4&&(!player.snapPending||LUZ.t>20)){destello();zumbido(AUD.ctx,AUD.fx,false);LUZ.fase='salida';LUZ.t=0;(pgPadre||scene).add(pg);if(renderPass){renderPass.scene=scene;renderPass.camera=camera;}
+    if(LUZ.t>2.8&&(!player.snapPending||(player.snapHit&&player.snapT>0.8)||LUZ.t>9)){destello();zumbido(AUD.ctx,AUD.fx,false);LUZ.fase='salida';LUZ.t=0;(pgPadre||scene).add(pg);if(renderPass){renderPass.scene=scene;renderPass.camera=camera;}
       const p=crearPortal();const fx=Math.cos(player.h),fz=Math.sin(player.h);p.grupo.position.set(player.x-fx*6,player.y+2,player.z-fz*6);p.grupo.rotation.y=Math.PI/2-player.h;scene.add(p.grupo);LUZ.salida=p;
       player.speed=90;player.vy=0;camInit=false;camRig.yaw=player.h;}
     return;}
@@ -1156,6 +1156,7 @@ function llegadaPortal(){if(!TUNEL)TUNEL=crearTunel();destello();zumbido(AUD.ctx
   player.y=player.gy+50;p.grupo.position.set(player.x-fx*6,player.y+2,player.z-fz*6);p.grupo.rotation.y=Math.PI/2-player.h;scene.add(p.grupo);
   LUZ.activa=true;LUZ.fase='salida';LUZ.t=0;LUZ.salida=p;LUZ.dest={txt:CFG.name,pre:'a '};player.speed=90;camInit=false;camRig.yaw=player.h;}
 // tras un salto lejano la partida empieza sola en cuanto la ciudad está lista
+if(CFG.sinCalles){const iv=setInterval(()=>{if(game.started){clearInterval(iv);setTimeout(()=>toast('Sin calles por ahora','Los servidores de mapas de OpenStreetMap están saturados: la ciudad se ve igual y puedes volar, pero sin nombres de calles ni GPS.',true),3500);}},500);}
 if(CFG.auto){const iv=setInterval(()=>{if(game.started){clearInterval(iv);return;}if(!$('start').disabled){clearInterval(iv);$('start').click();llegadaPortal();dispatchEvent(new Event('worldclaus-llegada'));}},300);}
 // el sonido necesita un gesto del usuario: se reanuda con la primera tecla o clic
 const reanudar=()=>{if(AUD.ctx&&AUD.ctx.state==='suspended')AUD.ctx.resume();};addEventListener('keydown',reanudar);addEventListener('pointerdown',reanudar);

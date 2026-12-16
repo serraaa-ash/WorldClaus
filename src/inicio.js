@@ -62,10 +62,10 @@ async function elegir(sel, auto) {
   $('calleRes').querySelectorAll('button').forEach(b => b.disabled = true);
   const avisar = auto ? (t => { $('loadTxt').textContent = t; }) : (t => { $('calleTxt').textContent = t + ` (${sel.calle}, ${sel.lugar})`; });
   try {
-    const { D, H0 } = await prepararCalle(sel, avisar);
+    const { D, H0, sinCalles } = await prepararCalle(sel, avisar);
     const region = (sel.provincia && sel.provincia !== sel.lugar ? sel.provincia + ' · ' : '') + sel.lugar;
     const cfg = {
-      key: 'worldclaus', live: true, modo: auto && auto.modo ? auto.modo : modo, auto: !!auto, name: sel.lugar, title: 'WorldClaus', region, H0, startStreet: sel.calle, pad: 0,
+      key: 'worldclaus', live: true, sinCalles, modo: auto && auto.modo ? auto.modo : modo, auto: !!auto, name: sel.lugar, title: 'WorldClaus', region, H0, startStreet: sel.calle, pad: 0,
       p1: `Vuela sobre <b>${esc(sel.lugar)}</b>${sel.calle ? ` desde <b>${esc(sel.calle)}</b>` : ''}. Las calles, los semáforos y los edificios de ${(RADIO / 1000).toLocaleString('es')} km a la redonda se acaban de descargar de OpenStreetMap, y las fachadas son las escaneadas por Google.`,
       p2: 'Vuelas con el trineo de Papá Noel y sus nueve renos por toda la ciudad, de noche y con nieve.'
     };
@@ -117,5 +117,5 @@ async function tunelDeCarga() {
 if (salto) {
   tunelDeCarga().then(txt => { const o = $('loadTxt'); new MutationObserver(() => { if (txt.isConnected && txt.textContent) txt.textContent = o.textContent || txt.textContent; }).observe(o, { childList: true, characterData: true, subtree: true }); }).catch(e => console.warn(e));
   $('chooser').hidden = true; $('intro').hidden = false; $('intro1').textContent = 'Viajando a la marca…'; $('intro2').textContent = ''; $('loadTxt').textContent = 'Buscando el sitio…';
-  nombreDe(salto.lat, salto.lon).then(n => elegir({ ...n, lat: salto.lat, lon: salto.lon, es: true }, { modo: salto.modo }));
+  nombreDe(salto.lat, salto.lon).then(n => elegir({ ...n, lat: salto.lat, lon: salto.lon, es: true, radio: 800 }, { modo: salto.modo }));
 }

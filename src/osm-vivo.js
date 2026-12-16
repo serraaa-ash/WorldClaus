@@ -48,8 +48,8 @@ export async function alturaSuelo(lat, lon) {
   return 60;
 }
 
-export async function descargarZona(lat, lon, avisar) {
-  const dLat = RADIO / 110540, dLon = RADIO / (111320 * Math.cos(lat * Math.PI / 180));
+export async function descargarZona(lat, lon, avisar, radio = RADIO) {
+  const dLat = radio / 110540, dLon = radio / (111320 * Math.cos(lat * Math.PI / 180));
   const S = lat - dLat, N = lat + dLat, W = lon - dLon, E = lon + dLon;
   // consulta ligera: solo lo que usa el juego (sin relaciones ni grandes zonas de usos del suelo)
   const q = `[out:json][timeout:60][bbox:${S},${W},${N},${E}];
@@ -61,19 +61,21 @@ export async function descargarZona(lat, lon, avisar) {
 );
 (._;>;);
 out body qt;`;
+  // Se pregunta a varios servidores a la vez y vale el primero que conteste bien. Cuando un servidor está saturado
+  // devuelve una página de error (en XML o HTML) en vez de datos: eso cuenta como fallo y se espera a los demás.
+  const pedir = async url => {
+    const r = await conTiempo(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 45000);
+    if (!r.ok) throw new Error('Servidor de mapas: ' + r.status);
+    const txt = await r.text(); if (!/^\s*\{/.test(txt)) throw new Error('El servidor de mapas está ocupado');
+    const j = JSON.parse(txt); if (!j.elements) throw new Error('El servidor de mapas no devolvió datos');
+    return { json: j, bbox: [S, W, N, E] };
+  };
+  const tandas = [OVERPASS.slice(0, 3), OVERPASS.slice(3).concat(OVERPASS.slice(0, 1))];
   let ultimo = null;
-  // dos vueltas por los servidores: a veces están saturados unos segundos
-  const lista = [...OVERPASS, ...OVERPASS.slice(0, 2)];
-  for (const [i, url] of lista.entries()) {
-    if (i === OVERPASS.length) await new Promise(r => setTimeout(r, 3000));
-    try {
-      if (avisar) avisar(i ? `El servidor de mapas está ocupado, pruebo con otro (${i + 1}/${lista.length})…` : 'Descargando las calles y edificios de la zona…');
-      const r = await conTiempo(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 70000);
-      if (!r.ok) throw new Error('Servidor de mapas: ' + r.status);
-      const j = await r.json();
-      if (!j.elements || !j.elements.length) throw new Error('El servidor de mapas no devolvió datos');
-      return { json: j, bbox: [S, W, N, E] };
-    } catch (e) { ultimo = e; }
+  for (const [k, t] of tandas.entries()) {
+    if (avisar) avisar(k ? 'Los servidores de mapas están ocupados, pruebo con otros…' : 'Descargando las calles y edificios de la zona…');
+    try { return await Promise.any(t.map(pedir)); } catch (e) { ultimo = (e.errors && e.errors[0]) || e; }
+    await new Promise(r => setTimeout(r, 1500));
   }
   throw ultimo || new Error('No se pudo descargar la zona');
 }
@@ -226,10 +228,11 @@ export async function prepararCalle(sel, avisar) {
   const guardada = await cacheGet(clave);
   if (guardada && guardada.D && guardada.D.edges) { avisar('Zona ya descargada, cargando…'); return guardada; }
   avisar('Midiendo la altura del terreno…');
-  const [H0, zona] = await Promise.all([alturaSuelo(sel.lat, sel.lon), descargarZona(sel.lat, sel.lon, avisar)]);
+  // si los servidores de calles fallan, se juega igual: la ciudad 3D es de Google y el trineo vuela; solo faltan los nombres de las calles y el GPS
+  const [H0, zona] = await Promise.all([alturaSuelo(sel.lat, sel.lon), descargarZona(sel.lat, sel.lon, avisar, sel.radio).catch(e => { console.warn('Sin calles:', e); return null; })]);
   avisar('Montando las calles…');
-  const D = convertir(zona.json, sel.lat, sel.lon, zona.bbox);
-  cachePut(clave, { D, H0, t: Date.now() });
-  if (D.edges.filter(e => e.t !== 'service').length < 3) throw new Error('En esa zona no hay calles por las que conducir');
-  return { D, H0 };
+  const dLat = RADIO / 110540, dLon = RADIO / (111320 * Math.cos(sel.lat * Math.PI / 180));
+  const D = convertir(zona ? zona.json : { elements: [] }, sel.lat, sel.lon, zona ? zona.bbox : [sel.lat - dLat, sel.lon - dLon, sel.lat + dLat, sel.lon + dLon]);
+  if (zona && zona.json.elements.length) cachePut(clave, { D, H0, t: Date.now() });
+  return { D, H0, sinCalles: !zona };
 }
