@@ -482,6 +482,19 @@ function drawTiles(g,P,x0,z0,x1,z1,z){let tx0=1e9,ty0=1e9,tx1=-1e9,ty1=-1e9;
   return drawn;}
 setInterval(()=>{if(tileNew&&game.mapOpen){tileNew=false;drawBigMap();}},250);
 
+/* mapa plano (proyección de Mercator, como Google Maps): vale para todo el mundo y nunca se ve inclinado */
+const mX=lon=>(lon+180)/360,mY=lat=>{const r=clamp(lat,-85,85)*Math.PI/180;return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2;};
+const mLon=x=>x*360-180,mLat=y=>{const n=Math.PI-2*Math.PI*y;return 180/Math.PI*Math.atan(Math.sinh(n));};
+function local2m(x,z){const [la,lo]=local2ll(x,z);return[mX(lo),mY(la)];}
+const M_POR_U=40075016*Math.cos(LAT0*Math.PI/180);   // metros por unidad de Mercator a esta latitud
+// teselas para una vista con centro (cx,cy) en Mercator y S píxeles por unidad (el mundo entero mide S píxeles)
+function tilesMerc(g,cx,cy,S,W,H,dpr){const z=clamp(Math.round(Math.log2(S*dpr/TILE_PX)),2,TILE_MAXZ),n=1<<z,ts=S/n;
+  const x0=Math.floor((cx-W/2/S)*n),x1=Math.floor((cx+W/2/S)*n),y0=Math.max(0,Math.floor((cy-H/2/S)*n)),y1=Math.min(n-1,Math.floor((cy+H/2/S)*n));
+  if((x1-x0+1)*(y1-y0+1)>320)return 0;let drawn=0;
+  for(let ty=y0;ty<=y1;ty++)for(let tx=x0;tx<=x1;tx++){const wx=((tx%n)+n)%n;let t=getTile(z,wx,ty),sx=0,sy=0,sw=TILE_PX;
+    if(!t||!t.ok){t=null;for(let k=1;k<=6&&z-k>=0;k++){const p=tileCache.get((z-k)+'/'+(wx>>k)+'/'+(ty>>k));if(p&&p.ok){t=p;sw=TILE_PX/(1<<k);sx=(wx-((wx>>k)<<k))*sw;sy=(ty-((ty>>k)<<k))*sw;break;}}}
+    if(!t)continue;const q=(t.img.width||TILE_PX)/TILE_PX;g.drawImage(t.img,sx*q,sy*q,sw*q,sw*q,(tx/n-cx)*S+W/2-0.5,(ty/n-cy)*S+H/2-0.5,ts+1,ts+1);drawn++;}
+  return drawn;}
 /* minimapa */
 const MS=0.55;const mmBase=document.createElement('canvas');mmBase.width=Math.ceil((maxX-minX)*MS);mmBase.height=Math.ceil((maxZ-minZ)*MS);
 {const g=mmBase.getContext('2d');g.fillStyle='#232932';g.fillRect(0,0,mmBase.width,mmBase.height);const tp=(x,z)=>[(x-minX)*MS,(z-minZ)*MS];
@@ -490,9 +503,13 @@ const MS=0.55;const mmBase=document.createElement('canvas');mmBase.width=Math.ce
  for(const e of E){g.strokeStyle=e.t==='primary'||e.t==='secondary'?'#e0a526':'#9aa0a8';g.lineWidth=Math.max(1.6,e.w*MS);g.beginPath();for(let k=0;k<e.n;k++){const [x,y]=tp(e.p[2*k],e.p[2*k+1]);k?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}}
 const mm=$('mm'),mg=mm.getContext('2d');
 function drawMinimap(){const W=mm.width,H=mm.height;mg.save();mg.clearRect(0,0,W,H);mg.beginPath();mg.arc(W/2,H/2,W/2,0,Math.PI*2);mg.clip();mg.fillStyle='#1a1f27';mg.fillRect(0,0,W,H);
-  mg.translate(W/2,H/2);mg.rotate(-Math.PI/2-player.h);mg.scale(1.35,1.35);mg.translate(-(player.x-minX)*MS,-(player.z-minZ)*MS);{const R=W/2/(1.35*MS)+20;const nt=drawTiles(mg,(x,z)=>[(x-minX)*MS,(z-minZ)*MS],player.x-R,player.z-R,player.x+R,player.z+R,tileZoom(1.35*MS));if(!nt)mg.drawImage(mmBase,0,0);}if(CALLES.length&&!tileCache.size){const R=300;mg.lineCap='round';mg.lineJoin='round';for(const c of callesNear(player.x-R,player.z-R,player.x+R,player.z+R)){const col=CALLECOL[c.t];mg.strokeStyle=col||'#9aa0a8';mg.lineWidth=(col?10:6)*MS;mg.beginPath();for(let k=0;k<c.p.length;k+=2){const x=(c.p[k]-minX)*MS,y=(c.p[k+1]-minZ)*MS;k?mg.lineTo(x,y):mg.moveTo(x,y);}mg.stroke();}}drawGuide();
-  mg.restore();mg.fillStyle='#d0282e';mg.strokeStyle='#fff';mg.lineWidth=2;mg.beginPath();mg.moveTo(W/2,H/2-13);mg.lineTo(W/2+9,H/2+10);mg.lineTo(W/2,H/2+5);mg.lineTo(W/2-9,H/2+10);mg.closePath();mg.fill();mg.stroke();
-  const na=-Math.PI-player.h;mg.fillStyle='#19d3ff';mg.font='700 22px "Chakra Petch", sans-serif';mg.textAlign='center';mg.textBaseline='middle';mg.fillText('N',W/2+Math.cos(na)*(W/2-18),H/2+Math.sin(na)*(H/2-18));}
+  const S=1.35*MS*M_POR_U,[pmx,pmy]=local2m(player.x,player.z);
+  if(!tilesMerc(mg,pmx,pmy,S,W,H,1)){mg.save();mg.translate(W/2,H/2);mg.scale(1.35,1.35);mg.translate(-(player.x-minX)*MS,-(player.z-minZ)*MS);mg.drawImage(mmBase,0,0);mg.restore();}
+  const PX=(x,z)=>{const m=local2m(x,z);return[(m[0]-pmx)*S+W/2,(m[1]-pmy)*S+H/2];};drawGuide(PX);
+  mg.restore();
+  // la flecha gira con el trineo; el norte siempre arriba
+  mg.save();mg.translate(W/2,H/2);mg.rotate(player.h+Math.PI/2);mg.fillStyle='#d0282e';mg.strokeStyle='#fff';mg.lineWidth=2;mg.beginPath();mg.moveTo(0,-13);mg.lineTo(9,10);mg.lineTo(0,5);mg.lineTo(-9,10);mg.closePath();mg.fill();mg.stroke();mg.restore();
+  mg.fillStyle='#f4c55a';mg.font='700 22px "Chakra Petch", sans-serif';mg.textAlign='center';mg.textBaseline='middle';mg.fillText('N',W/2,20);}
 
 /* =========================================================
    VUELO PROVISIONAL (se cambiará por el del trineo)
@@ -638,9 +655,9 @@ function updateAttribution(){if(!tiles)return;let txt='';try{const a=tiles.getAt
    MAPA GRANDE: todas las calles con nombre, marcas y ruta guiada
    ========================================================= */
 const BM={cx:0,cz:0,s:0.5,markers:[],dest:null,route:null,chk:0,drag:null,labels:null};game.mapOpen=false;
-try{const sv=JSON.parse(localStorage.getItem(PFX+'marcas')||'[]');if(Array.isArray(sv))BM.markers=sv.filter(p=>Array.isArray(p)&&p.length===2);}catch(_){}
+try{const sv=JSON.parse(localStorage.getItem('worldclaus-marcasLL')||'[]');if(Array.isArray(sv))BM.markers=sv.filter(p=>Array.isArray(p)&&p.length===2).map(([la,lo])=>{const q=ll2local(la,lo);return[Math.round(q[0]*10)/10,Math.round(q[1]*10)/10];});}catch(_){}
 const bmc=$('bm'),bmx=bmc.getContext('2d');
-function saveMarks(){try{localStorage.setItem(PFX+'marcas',JSON.stringify(BM.markers));}catch(_){}}
+function saveMarks(){try{localStorage.setItem('worldclaus-marcasLL',JSON.stringify(BM.markers.map(m=>local2ll(m[0],m[1]).map(v=>+v.toFixed(6)))));}catch(_){}}
 // rótulos: para cada calle, los tramos más largos, separados entre sí
 function buildLabels(){const by=new Map();for(const e of E){if(!e.name||e.t==='service')continue;if(!by.has(e.name))by.set(e.name,[]);by.get(e.name).push(e);}
   const L=[];for(const [nm,es] of by){es.sort((a,b)=>b.L-a.L);const placed=[];for(const e of es){if(e.L<35)break;const P=edgePoint(e,e.L/2);if(placed.some(q=>Math.hypot(q[0]-P.x,q[1]-P.z)<260))continue;
@@ -653,29 +670,21 @@ function buildLabels(){const by=new Map();for(const e of E){if(!e.name||e.t==='s
   L.sort((a,b)=>(b.major-a.major)||(b.L-a.L));return L;}
 const ROADCOL_MAP={primary:'#e0a526',primary_link:'#e0a526',secondary:'#d8b45a',secondary_link:'#d8b45a',tertiary:'#cfc7a6',tertiary_link:'#cfc7a6'};
 function drawBigMap(){const dpr=Math.min(2,devicePixelRatio||1),W=bmc.clientWidth,H=bmc.clientHeight;if(bmc.width!==Math.round(W*dpr)){bmc.width=Math.round(W*dpr);bmc.height=Math.round(H*dpr);}
-  const g=bmx;g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#12161d';g.fillRect(0,0,W,H);const s=BM.s;const X=x=>(x-BM.cx)*s+W/2,Z=z=>(z-BM.cz)*s+H/2;
-  const conTeselas=drawTiles(g,(x,z)=>[X(x),Z(z)],BM.cx-W/2/s,BM.cz-H/2/s,BM.cx+W/2/s,BM.cz+H/2/s,tileZoom(s*dpr))>0;
-  if(!conTeselas){
-  const poly=(p,fill)=>{g.beginPath();for(let k=0;k<p.length;k+=2){const x=X(p[k]),y=Z(p[k+1]);k?g.lineTo(x,y):g.moveTo(x,y);}g.closePath();g.fillStyle=fill;g.fill();};
-  for(const a of D.areas||[]){const c=a.k==='water'?'#1f3b57':a.k==='green'||a.k==='pitch'?'#1d3324':a.k==='sand'?'#4a4232':a.k==='marsh'?'#2a3328':null;if(c)poly(a.p,c);}
-  if(s>0.35)for(const b of D.buildings)poly(b.p,'#262c36');
-  g.lineCap='round';g.lineJoin='round';
-  if(CALLES.length){const x0=BM.cx-W/2/s,x1=BM.cx+W/2/s,z0=BM.cz-H/2/s,z1=BM.cz+H/2/s;const set=callesNear(x0,z0,x1,z1);for(const pass of[0,1])for(const c of set){const col=CALLECOL[c.t];if(pass===0&&col||pass===1&&!col)continue;if(!col&&s<0.15)continue;
-    g.strokeStyle=col||'#9aa3ae';g.lineWidth=Math.max(col?1.8:1.1,(col?10:6)*s);g.beginPath();for(let k=0;k<c.p.length;k+=2){const x=X(c.p[k]),y=Z(c.p[k+1]);k?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}}
-  for(const pass of[0,1])for(const e of E){const col=ROADCOL_MAP[e.t];if(pass===0&&col||pass===1&&!col)continue;g.strokeStyle=col||(e.t==='service'?'#4a5260':'#9aa3ae');g.lineWidth=Math.max(e.t==='service'?0.8:1.4,e.w*s);
-    g.beginPath();for(let k=0;k<e.n;k++){const x=X(e.p[2*k]),y=Z(e.p[2*k+1]);k?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}}
+  const g=bmx;g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#12161d';g.fillRect(0,0,W,H);const S=BM.S;
+  const PM=(mx,my)=>[(mx-BM.mx)*S+W/2,(my-BM.my)*S+H/2],L=(x,z)=>PM(...local2m(x,z));
+  const conTeselas=tilesMerc(g,BM.mx,BM.my,S,W,H,dpr)>0;
+  if(!conTeselas&&S/M_POR_U>0.05){g.lineCap='round';g.lineJoin='round';
+    for(const pass of[0,1])for(const e of E){const col=ROADCOL_MAP[e.t];if(pass===0&&col||pass===1&&!col)continue;g.strokeStyle=col||(e.t==='service'?'#4a5260':'#9aa3ae');g.lineWidth=Math.max(1.2,e.w*S/M_POR_U);
+      g.beginPath();for(let k=0;k<e.n;k++){const [x,y]=L(e.p[2*k],e.p[2*k+1]);k?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();}}
   // ruta guiada
-  if(BM.route){g.strokeStyle='rgba(61,170,255,.95)';g.lineWidth=Math.max(4,6*s);g.beginPath();BM.route.forEach((p,i)=>i?g.lineTo(X(p[0]),Z(p[1])):g.moveTo(X(p[0]),Z(p[1])));g.stroke();}
-  // nombres de calles
-  if(!BM.labels)BM.labels=buildLabels();const boxes=[];g.textAlign='center';g.textBaseline='middle';
-  if(!conTeselas)for(const l of BM.labels){if(!l.major&&s<0.45)continue;const x=X(l.x),y=Z(l.z);if(x<-100||y<-40||x>W+100||y>H+40)continue;const fs=l.major?13:11.5;g.font=`${l.major?700:600} ${fs}px Manrope, sans-serif`;
-    const tw=g.measureText(l.nm).width;if(tw>l.L*s*1.15)continue;const r=tw/2+6;if(boxes.some(b=>Math.hypot(b[0]-x,b[1]-y)<b[2]+r*0.6))continue;boxes.push([x,y,r*0.6]);
-    g.save();g.translate(x,y);g.rotate(l.a);g.lineWidth=3.5;g.strokeStyle='rgba(18,22,29,.9)';g.strokeText(l.nm,0,0);g.fillStyle=l.major?'#f6e7c1':'#e3e7ec';g.fillText(l.nm,0,0);g.restore();}
+  if(BM.route){g.strokeStyle='rgba(61,170,255,.95)';g.lineWidth=Math.max(4,6*S/M_POR_U);g.lineCap='round';g.lineJoin='round';g.beginPath();BM.route.forEach((p,i)=>{const [x,y]=L(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y);});g.stroke();}
   // marcas y jugador
-  for(const [i,m] of BM.markers.entries()){const x=X(m[0]),y=Z(m[1]);const act=BM.dest&&BM.dest[0]===m[0]&&BM.dest[1]===m[1];g.fillStyle=act?'#3daaff':'#e0a526';g.strokeStyle='#fff';g.lineWidth=2;
+  g.textAlign='center';g.textBaseline='middle';
+  for(const [i,m] of BM.markers.entries()){const [x,y]=L(m[0],m[1]);const act=BM.dest&&BM.dest[0]===m[0]&&BM.dest[1]===m[1];g.fillStyle=act?'#3daaff':'#e0a526';g.strokeStyle='#fff';g.lineWidth=2;
     g.beginPath();g.arc(x,y-14,8,Math.PI,0);g.lineTo(x,y);g.closePath();g.fill();g.stroke();g.fillStyle='#12161d';g.font='700 10px Manrope,sans-serif';g.fillText(String(i+1),x,y-14);}
-  const px=X(player.x),py=Z(player.z);g.save();g.translate(px,py);g.rotate(player.h+Math.PI/2);g.fillStyle='#d0282e';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.moveTo(0,-12);g.lineTo(8,9);g.lineTo(0,5);g.lineTo(-8,9);g.closePath();g.fill();g.stroke();g.restore();
-  $('bmInfo').textContent=BM.dest&&BM.route?`Ruta: ${fmtDist(routeLen())} hasta la marca`:(BM.markers.length?'Toca una marca para ir allí, o en el mapa para añadir otra':'Haz clic en el mapa para marcar un sitio');}
+  const [px,py]=L(player.x,player.z);g.save();g.translate(px,py);g.rotate(player.h+Math.PI/2);g.fillStyle='#d0282e';g.strokeStyle='#fff';g.lineWidth=2;g.beginPath();g.moveTo(0,-12);g.lineTo(8,9);g.lineTo(0,5);g.lineTo(-8,9);g.closePath();g.fill();g.stroke();g.restore();
+  const lejos=BM.dest&&Math.hypot(BM.dest[0],BM.dest[1])>LEJOS;
+  $('bmInfo').textContent=BM.dest?(lejos?'Marca lejana: «Ir a la marca» te lleva allí y carga la ciudad de ese sitio':BM.route?`Ruta: ${fmtDist(routeLen())} hasta la marca`:'Marca puesta'):(BM.markers.length?'Toca una marca para ir allí, o en el mapa para añadir otra':'Haz clic en cualquier sitio del mapa para marcarlo');}
 const fmtDist=d=>d>=1000?(d/1000).toFixed(1).replace('.',',')+' km':Math.round(d/10)*10+' m';
 function routeLen(){if(!BM.route)return 0;let d=0;for(let i=1;i<BM.route.length;i++)d+=Math.hypot(BM.route[i][0]-BM.route[i-1][0],BM.route[i][1]-BM.route[i-1][1]);return d;}
 // ruta más corta por las calles, respetando las direcciones prohibidas (Dijkstra)
@@ -691,7 +700,7 @@ function planRoute(tx,tz){const nr=nearestRoad(player.x,player.z,player.h);if(!n
   const pts=[[player.x,player.z],[NX[2*start],NX[2*start+1]]];for(const [ei,dr] of chain){const e=E[ei];for(let k=1;k<e.n;k++){const q=dr>0?k:e.n-1-k;pts.push([e.p[2*q],e.p[2*q+1]]);}}pts.push([tx,tz]);return pts;}
 // ruta por las calles cargadas solo si llega de verdad a la marca; si la marca queda lejos de ellas, la ruta es por carretera (OSRM)
 function rutaLocal(tx,tz){const r=planRoute(tx,tz);if(!r||r.length<3)return null;const q=r[r.length-2];return Math.hypot(q[0]-tx,q[1]-tz)<80?r:null;}
-function setDest(m){BM.dest=m;BM.route=m?rutaLocal(m[0],m[1]):null;BM.chk=0;BM.ext=false;if(m&&!BM.route)rutaLejana(m);}
+function setDest(m){BM.dest=m;BM.route=m&&Math.hypot(m[0],m[1])<=LEJOS?rutaLocal(m[0],m[1]):null;BM.chk=0;BM.ext=false;if(m&&!BM.route&&Math.hypot(m[0]-player.x,m[1]-player.z)<60000&&Math.hypot(m[0],m[1])<=LEJOS*4)rutaLejana(m);}
 // marca fuera de la zona cargada: la ruta por carretera la calcula OSRM (OpenStreetMap) y se dibuja igual en el minimapa y el mapa grande
 let osrmT=0,osrmBusy=false;
 async function rutaLejana(m){if(osrmBusy||(BM.osrmFor===m&&performance.now()-osrmT<8000))return;BM.osrmFor=m;osrmBusy=true;osrmT=performance.now();
@@ -704,7 +713,10 @@ async function rutaLejana(m){if(osrmBusy||(BM.osrmFor===m&&performance.now()-osr
   catch(e){if(BM.dest===m&&!BM.route)toast('Sin ruta','No encuentro un camino por carretera hasta esa marca.',true);}
   finally{osrmBusy=false;if(BM.dest&&BM.dest!==m&&!BM.route)rutaLejana(BM.dest);}}
 // teletransporte a la marca elegida: el suelo se vuelve a medir cuando llega la ciudad de allí
-function teleport(x,z,silencio){player.x=x;player.z=z;prevX=x;prevZ=z;player.vx=player.vz=0;player.speed=0;player.vy=0;
+const LEJOS=4000;
+function saltoLejano(x,z){const [la,lo]=local2ll(x,z);try{sessionStorage.setItem('worldclaus-salto',JSON.stringify({lat:la,lon:lo,modo:game.modo||'libre'}));}catch(_){}
+  saveMarks();toast('Viajando…','Cargando la ciudad de allí.',true);setTimeout(()=>{location.href=location.pathname+location.search;},250);}
+function teleport(x,z,silencio){if(Math.hypot(x,z)>LEJOS){saltoLejano(x,z);return;}player.x=x;player.z=z;prevX=x;prevZ=z;player.vx=player.vz=0;player.speed=0;player.vy=0;
   // el plano del juego es tangente a la Tierra en el punto de salida: lejos, el suelo queda muy por debajo (d²/2R). Se estima y luego se mide
   const d=Math.hypot(x,z);player.gy=player.gyT=-(d*d)/(2*6371000);player.slope=player.slopeT=0;
   const y=groundAt(x,z,player.gy+3000,9000);if(y!==null)player.gy=player.gyT=y;player.snapPending=true;player.snapT=0;player.snapN=0;
@@ -713,24 +725,24 @@ function teleport(x,z,silencio){player.x=x;player.z=z;prevX=x;prevZ=z;player.vx=
 function updateSnap(dt){if(!player.snapPending||!tiles)return;player.snapT+=dt;player.snapN=(player.snapN||0)+1;if(player.snapN%10)return;
   const y=groundAt(player.x,player.z,player.gy+3000,9000);if(y!==null){player.snapHit=true;if(Math.abs(y-player.gy)>0.5){player.gy=player.gyT=y;player.y=y+40;}const st=tiles.stats||{};if(!(st.downloading>0||st.parsing>0||st.queued>0)||player.snapT>40){player.snapPending=false;player.snapHit=false;}}
   else if(player.snapT>60){player.snapPending=false;}}
-function openMap(){if(!game.started)return;game.mapOpen=true;BM.cx=player.x;BM.cz=player.z;if(!BM.opened){BM.s=0.9;BM.opened=true;}$('bigmap').hidden=false;drawBigMap();}
+function openMap(){if(!game.started)return;game.mapOpen=true;[BM.mx,BM.my]=local2m(player.x,player.z);if(!BM.opened){BM.S=0.9*M_POR_U;BM.opened=true;}$('bigmap').hidden=false;drawBigMap();}
 function closeMap(){game.mapOpen=false;$('bigmap').hidden=true;canvas.focus();}
 function toggleMap(){game.mapOpen?closeMap():openMap();}
-bmc.addEventListener('wheel',e=>{e.preventDefault();const r=bmc.getBoundingClientRect(),mx=e.clientX-r.left-r.width/2,my=e.clientY-r.top-r.height/2;const wx=BM.cx+mx/BM.s,wz=BM.cz+my/BM.s;
-  BM.s=clamp(BM.s*Math.exp(-e.deltaY*0.0015),0.0012,6);BM.cx=wx-mx/BM.s;BM.cz=wz-my/BM.s;drawBigMap();},{passive:false});
-bmc.addEventListener('pointerdown',e=>{BM.drag={x:e.clientX,y:e.clientY,cx:BM.cx,cz:BM.cz,moved:false};try{bmc.setPointerCapture(e.pointerId);}catch(_){}});
-bmc.addEventListener('pointermove',e=>{const d=BM.drag;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(Math.hypot(dx,dy)>5)d.moved=true;if(d.moved){BM.cx=d.cx-dx/BM.s;BM.cz=d.cz-dy/BM.s;drawBigMap();}});
-bmc.addEventListener('pointerup',e=>{const d=BM.drag;BM.drag=null;if(!d||d.moved)return;const r=bmc.getBoundingClientRect();const mx=e.clientX-r.left,my=e.clientY-r.top;
-  const wx=BM.cx+(mx-r.width/2)/BM.s,wz=BM.cz+(my-r.height/2)/BM.s;
-  const hit=BM.markers.findIndex(m=>Math.hypot((m[0]-wx)*BM.s,(m[1]-wz)*BM.s-14)<14);
+bmc.addEventListener('wheel',e=>{e.preventDefault();const r=bmc.getBoundingClientRect(),mx=e.clientX-r.left-r.width/2,my=e.clientY-r.top-r.height/2;const wx=BM.mx+mx/BM.S,wy=BM.my+my/BM.S;
+  BM.S=clamp(BM.S*Math.exp(-e.deltaY*0.0015),TILE_PX*3,TILE_PX*(1<<20));BM.mx=wx-mx/BM.S;BM.my=wy-my/BM.S;drawBigMap();},{passive:false});
+bmc.addEventListener('pointerdown',e=>{BM.drag={x:e.clientX,y:e.clientY,mx:BM.mx,my:BM.my,moved:false};try{bmc.setPointerCapture(e.pointerId);}catch(_){}});
+bmc.addEventListener('pointermove',e=>{const d=BM.drag;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(Math.hypot(dx,dy)>5)d.moved=true;if(d.moved){BM.mx=d.mx-dx/BM.S;BM.my=clamp(d.my-dy/BM.S,0,1);drawBigMap();}});
+bmc.addEventListener('pointerup',e=>{const d=BM.drag;BM.drag=null;if(!d||d.moved)return;const r=bmc.getBoundingClientRect();const sx=e.clientX-r.left,sy=e.clientY-r.top;
+  const hit=BM.markers.findIndex(m=>{const q=local2m(m[0],m[1]);return Math.hypot((q[0]-BM.mx)*BM.S+r.width/2-sx,(q[1]-BM.my)*BM.S+r.height/2-14-sy)<14;});
   if(hit>=0){const m=BM.markers[hit];if(BM.dest&&BM.dest[0]===m[0]&&BM.dest[1]===m[1]){BM.markers.splice(hit,1);setDest(null);}else setDest(m);}
-  else{const m=[Math.round(wx*10)/10,Math.round(wz*10)/10];BM.markers.push(m);if(BM.markers.length>12)BM.markers.shift();setDest(m);}
+  else{const mxp=BM.mx+(sx-r.width/2)/BM.S,myp=BM.my+(sy-r.height/2)/BM.S;let lo=mLon(mxp);lo=((lo+540)%360)-180;const q=ll2local(mLat(myp),lo);const m=[Math.round(q[0]*10)/10,Math.round(q[1]*10)/10];
+    BM.markers.push(m);if(BM.markers.length>12)BM.markers.shift();setDest(m);}
   saveMarks();drawBigMap();});
-$('bmClose').onclick=closeMap;$('bmGo').onclick=()=>{if(BM.dest)teleport(BM.dest[0],BM.dest[1]);};$('bmClear').onclick=()=>{BM.markers=[];setDest(null);saveMarks();drawBigMap();};$('bmCenter').onclick=()=>{BM.cx=player.x;BM.cz=player.z;drawBigMap();};
+$('bmClose').onclick=closeMap;$('bmGo').onclick=()=>{if(BM.dest)teleport(BM.dest[0],BM.dest[1]);};$('bmClear').onclick=()=>{BM.markers=[];setDest(null);saveMarks();drawBigMap();};$('bmCenter').onclick=()=>{[BM.mx,BM.my]=local2m(player.x,player.z);drawBigMap();};
 $('mmwrap').onclick=openMap;
 // guía en el minimapa y seguimiento de la ruta mientras conduces
-function drawGuide(){if(BM.route){mg.strokeStyle='rgba(61,170,255,.95)';mg.lineWidth=5;mg.lineJoin='round';mg.lineCap='round';mg.beginPath();BM.route.forEach((p,i)=>{const x=(p[0]-minX)*MS,y=(p[1]-minZ)*MS;i?mg.lineTo(x,y):mg.moveTo(x,y);});mg.stroke();}
-  for(const m of BM.markers){const act=BM.dest&&BM.dest[0]===m[0]&&BM.dest[1]===m[1];mg.fillStyle=act?'#3daaff':'#e0a526';mg.strokeStyle='#fff';mg.lineWidth=2;mg.beginPath();mg.arc((m[0]-minX)*MS,(m[1]-minZ)*MS,act?6:4.5,0,7);mg.fill();mg.stroke();}}
+function drawGuide(PX){if(BM.route){mg.strokeStyle='rgba(61,170,255,.95)';mg.lineWidth=5;mg.lineJoin='round';mg.lineCap='round';mg.beginPath();BM.route.forEach((p,i)=>{const [x,y]=PX(p[0],p[1]);i?mg.lineTo(x,y):mg.moveTo(x,y);});mg.stroke();}
+  for(const m of BM.markers){const act=BM.dest&&BM.dest[0]===m[0]&&BM.dest[1]===m[1];mg.fillStyle=act?'#3daaff':'#e0a526';mg.strokeStyle='#fff';mg.lineWidth=2;const [x,y]=PX(m[0],m[1]);mg.beginPath();mg.arc(x,y,act?7:5.5,0,7);mg.fill();mg.stroke();}}
 function updateGuide(dt){$('bmGo').hidden=!BM.dest;if(game.mapOpen){drawBigMap();return;}if(!BM.dest||!BM.route){$('dest').hidden=true;return;}BM.chk+=dt;
   const dEnd=Math.hypot(player.x-BM.dest[0],player.z-BM.dest[1]);if(dEnd<22){toast('Has llegado','Estás en la marca.',true);setDest(null);$('dest').hidden=true;return;}
   if(BM.chk>1){BM.chk=0;// recorta lo ya recorrido y recalcula si te sales
@@ -1027,4 +1039,8 @@ $('loadKey').onclick=()=>begin($('apikey').value);
 if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
 $('start').onclick=()=>{$('intro').hidden=true;game.started=true;camInit=false;camRig.yaw=player.h;canvas.focus();iniciarSonido();
   if(game.modo==='reparto')empezarReparto();else toast('¡A volar!',`Sales sobre ${lastStreet||CFG.name}. W para avanzar, Espacio para subir. Esc abre el menú.`,true);};
+// tras un salto lejano la partida empieza sola en cuanto la ciudad está lista
+if(CFG.auto){const iv=setInterval(()=>{if(game.started){clearInterval(iv);return;}if(!$('start').disabled){clearInterval(iv);$('start').click();}},300);}
+// el sonido necesita un gesto del usuario: se reanuda con la primera tecla o clic
+const reanudar=()=>{if(AUD.ctx&&AUD.ctx.state==='suspended')AUD.ctx.resume();};addEventListener('keydown',reanudar);addEventListener('pointerdown',reanudar);
 if(location.search.includes('debug'))window.__wc={game,PIE,player,REP,LUZ,SACO,renderer,scene,sun,AJ,get composer(){return composer;},get arbol(){return ARBOL;},get pn(){return PNPIE;}};
