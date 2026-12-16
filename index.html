@@ -148,7 +148,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#07131a;color:var(--in
 .go:focus-visible{outline:3px solid var(--acc-2);outline-offset:3px}
 .go:disabled{opacity:.4;cursor:wait;transform:none;box-shadow:none}
 .src{font-size:11px;color:var(--dim);margin-top:16px;line-height:1.5}
-.keyrow{display:grid;gap:6px;margin:4px 0 8px}.keyrow label{font-size:12px;color:var(--muted)}.keyrow div{display:flex;gap:8px}
+.keyrow{display:grid;gap:6px;margin:4px 0 8px}.keyrow[hidden]{display:none!important}.keyrow label{font-size:12px;color:var(--muted)}.keyrow div{display:flex;gap:8px}
 .keyrow input,.srow input{flex:1;min-width:0;font:15px var(--f-body);color:var(--ink);background:#06080c;border:1px solid var(--line-2);border-radius:10px;padding:11px 13px;transition:border-color .15s}
 .keyrow input:focus,.srow input:focus{border-color:var(--acc);outline:none;box-shadow:0 0 0 3px rgba(47,123,255,.22)}
 .loadtxt{font-size:13px!important}
@@ -465,7 +465,7 @@ body.jugando #c{cursor:none!important}
       <kbd>Ratón</kbd><span>Moverlo mueve la cámara. Clic y arrastrar dirige el trineo: a los lados gira, arriba y abajo sube o baja</span>
       <kbd>B</kbd><span>Mirar hacia atrás</span>
     </div>
-    <div id="keyRow" class="keyrow"><label for="apikey">Token de Cesium ion (gratis) o clave de la API de Google</label><div><input id="apikey" type="password" autocomplete="off" placeholder="eyJ… (Cesium ion) o AIza… (Google)"><button class="btn" id="loadKey" type="button">Cargar ciudad</button></div></div>
+    <div id="keyRow" class="keyrow" hidden><label for="apikey">Token de Cesium ion (gratis) o clave de la API de Google</label><div><input id="apikey" type="password" autocomplete="off" placeholder="eyJ… (Cesium ion) o AIza… (Google)"><button class="btn" id="loadKey" type="button">Cargar ciudad</button></div></div>
     <p id="loadTxt" class="loadtxt">Pega tu token para cargar la ciudad real.</p>
     <button class="go" id="start" type="button" disabled>Empezar</button>
     <div class="src">Imágenes 3D © Google. Calles © colaboradores de OpenStreetMap (ODbL).</div>

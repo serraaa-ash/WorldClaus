@@ -1032,9 +1032,9 @@ const envKey=(import.meta.env&&import.meta.env.VITE_GOOGLE_API_KEY)||'';
 let savedKey='';try{savedKey=localStorage.getItem('nervion-google-key')||'';}catch(_){}
 const cesiumEnv=(import.meta.env&&import.meta.env.VITE_CESIUM_TOKEN)||'';
 $('apikey').value=cesiumEnv||envKey||savedKey;
-function begin(key){key=(key||'').trim();if(!key){$('loadTxt').textContent='Pega tu token de Cesium ion (o tu clave de Google) para cargar la ciudad.';return;}
+function begin(key){key=(key||'').trim();if(!key){$('loadTxt').textContent='No se ha podido cargar el mapa.';return;}
   try{localStorage.setItem('nervion-google-key',key);}catch(_){}$('keyRow').hidden=true;$('loadTxt').textContent='Cargando '+CFG.name+' desde Google…';setupTiles(key);applyQuality();
-  setTimeout(()=>{if(!calibrated){$('loadTxt').textContent='Está tardando: revisa que el token sea correcto (en Cesium ion, que incluya el recurso Google Photorealistic 3D Tiles). Puedes arrancar igualmente.';$('start').disabled=false;}},25000);}
+  setTimeout(()=>{if(!calibrated){$('loadTxt').textContent='Está tardando un poco… puedes arrancar igualmente.';$('start').disabled=false;}},25000);}
 $('loadKey').onclick=()=>begin($('apikey').value);
 if(cesiumEnv||envKey||savedKey)begin(cesiumEnv||envKey||savedKey);
 $('start').onclick=()=>{$('intro').hidden=true;game.started=true;document.body.classList.add('jugando');camInit=false;camRig.yaw=player.h;canvas.focus();iniciarSonido();
