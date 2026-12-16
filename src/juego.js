@@ -603,8 +603,8 @@ canvas.addEventListener('pointerdown',e=>{if(!game.started||e.button!==0||e.poin
   // el ratón queda «atrapado» en el juego: así la cámara gira sin tope y no se para en el borde de la pantalla
   if(!document.pointerLockElement&&canvas.requestPointerLock){try{const p=canvas.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(_){}}MANDO.activo=true;MANDO.x0=e.clientX;MANDO.y0=e.clientY;MANDO.sx=0;MANDO.sy=0;try{canvas.setPointerCapture(e.pointerId);}catch(_){}});
 canvas.addEventListener('pointermove',e=>{if(!game.started||game.pausa)return;
-  if(MANDO.activo){if(document.pointerLockElement){MANDO.sx=clamp(MANDO.sx+(e.movementX||0)/140,-1,1);MANDO.sy=clamp(MANDO.sy-(e.movementY||0)/110,-1,1);}
-    else{MANDO.sx=clamp((e.clientX-MANDO.x0)/140,-1,1);MANDO.sy=clamp(-(e.clientY-MANDO.y0)/110,-1,1);}return;}
+  if(MANDO.activo){if(document.pointerLockElement){MANDO.sx=clamp(MANDO.sx+(e.movementX||0)/140,-1,1);MANDO.sy=clamp(MANDO.sy+(e.movementY||0)/110,-1,1);}
+    else{MANDO.sx=clamp((e.clientX-MANDO.x0)/140,-1,1);MANDO.sy=clamp((e.clientY-MANDO.y0)/110,-1,1);}return;}
   // sin clic: el ratón mueve la cámara
   const dx=-(e.movementX||0)*AJ.sens*(AJ.invertir?-1:1),dy=-(e.movementY||0)*AJ.sens*(AJ.invertir?-1:1);if(!dx&&!dy)return;
   if(game.cam===2){aer.yaw-=dx*0.005;aer.pitch=clamp(aer.pitch+dy*0.0035,0.3,1.53);}else{look.ty-=dx*0.005;look.tp=clamp(look.tp+dy*0.0035,-0.6,1.0);}look.idle=0;});
